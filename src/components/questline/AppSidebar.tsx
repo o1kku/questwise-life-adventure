@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BarChart3, CalendarDays, Swords } from "lucide-react";
+import { BarChart3, CalendarDays, GitBranch, Swords } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarHeader,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar,
@@ -7,6 +7,7 @@ import {
 
 const items = [
   { title: "Hub", url: "/", icon: Swords },
+  { title: "Paths", url: "/paths", icon: GitBranch },
   { title: "Calendar", url: "/calendar", icon: CalendarDays },
   { title: "Insights", url: "/insights", icon: BarChart3 },
 ] as const;

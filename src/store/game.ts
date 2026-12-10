@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   CAL_END_MIN, CAL_SLOT_MIN, initialWeekQuests, PLAN_TEMPLATES, PREFERRED_TIMES, weekEvents,
   type CalEvent, type CalQuest,
+  initialCompletedNodes, SKILL_NODES, type SkillNode,
   ITEMS, mockQuests, mockUser, NEW_DAY_SLOTS, PATHS, QUEST_POOL, SLOTS,
   type Item, type PathId, type Quest, type Slot, type StatId, type User,
 } from "@/data/mock";
@@ -54,7 +55,7 @@ export const generateQuests = (day: number): Quest[] => {
   });
 };
 
-const totalXp = (u: User) => {
+export const totalXp = (u: User) => {
   let t = u.xp;
   for (let l = 1; l < u.level; l++) t += xpToNext(l);
   return t;
@@ -108,7 +109,17 @@ export const planWeek = (stats: User["stats"], events: CalEvent[], existing: Cal
   return { quests: placed, message, lowPath };
 };
 
+export type NodeStatus = "locked" | "unlocked" | "completed";
+
+/** Completed if done; unlocked when every parent is completed and lifetime XP meets the requirement. */
+export const nodeStatus = (node: SkillNode, completed: string[], lifetimeXp: number): NodeStatus => {
+  if (completed.includes(node.id)) return "completed";
+  const parentsDone = node.parents.every((p) => completed.includes(p));
+  return parentsDone && lifetimeXp >= node.xpRequired ? "unlocked" : "locked";
+};
+
 const initialState = () => ({
+  completedNodes: initialCompletedNodes,
   weekQuests: initialWeekQuests,
   planMessage: null as string | null,
   user: mockUser,
@@ -122,6 +133,9 @@ const initialState = () => ({
 });
 
 interface GameState {
+  completedNodes: string[];
+  /** Adds the node's quest to today; returns false if locked or already added. */
+  startSkillQuest: (nodeId: string) => boolean;
   weekQuests: CalQuest[];
   planMessage: string | null;
   applyWeekPlan: () => void;
@@ -150,6 +164,25 @@ export const useGame = create<GameState>((set, get) => ({
     set({ daySummary: summarize(day, before, { user, unlocked }), day: day + 1, quests: generateQuests(day + 1) });
   },
   dismissSummary: () => set({ daySummary: null }),
+  startSkillQuest: (nodeId) => {
+    const node = SKILL_NODES.find((x) => x.id === nodeId);
+    const st = get();
+    if (!node || nodeStatus(node, st.completedNodes, totalXp(st.user)) !== "unlocked") return false;
+    if (st.quests.some((q) => q.skillNodeId === nodeId && q.status === "todo")) return false;
+    const quest: Quest = {
+      id: `skill-${nodeId}-${st.day}`,
+      title: node.quest.title,
+      path: node.path,
+      durationMin: node.quest.durationMin,
+      xp: node.quest.xp,
+      statGain: node.quest.statGain,
+      scheduledAt: "21:00",
+      status: "todo",
+      skillNodeId: nodeId,
+    };
+    set({ quests: [...st.quests, quest] });
+    return true;
+  },
   applyWeekPlan: () => {
     const kept = get().weekQuests.filter((q) => !q.byAi);
     const plan = planWeek(get().user.stats, weekEvents, kept);
@@ -178,6 +211,8 @@ export const useGame = create<GameState>((set, get) => ({
       user: { ...user, level, xp, stats },
       unlocked: [...unlocked, ...fresh.map((i) => i.id)],
       equipped: nextEquipped,
+      ...(quest.skillNodeId && !get().completedNodes.includes(quest.skillNodeId)
+        ? { completedNodes: [...get().completedNodes, quest.skillNodeId] } : {}),
       newUnlocks: [...get().newUnlocks, ...fresh],
       ...(leveled ? { levelUpTo: level } : {}),
     });

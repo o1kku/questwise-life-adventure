@@ -18,6 +18,7 @@ export interface Quest {
   statGain: number;
   scheduledAt: string; // "HH:MM"
   status: "todo" | "done";
+  skillNodeId?: string;
 }
 
 export const PATHS: Record<PathId, { label: string; stat: StatId; statName: string }> = {
@@ -204,3 +205,65 @@ export const insights14: DayMetrics[] = Array.from({ length: 14 }, (_, i) => {
     Psychology: weekend ? 0 : ((i * 2) % 3) * 0.5 + 0.5,
   };
 });
+
+// ---------- Skill trees ----------
+export interface SkillNode {
+  id: string;
+  path: PathId;
+  branch: string;
+  tier: number; // 0 = root of the branch
+  title: string;
+  description: string;
+  xpRequired: number; // lifetime XP needed to unlock
+  reward: string;
+  parents: string[];
+  quest: { title: string; durationMin: number; xp: number; statGain: number };
+}
+
+export const SKILL_BRANCHES: Record<PathId, string[]> = {
+  learning: ["Coding", "Biology", "Psychology"],
+  body: ["Strength", "Cardio"],
+  mind: ["Calm", "Focus"],
+  nutrition: ["Hydration", "Cooking"],
+};
+
+const n = (
+  id: string, path: PathId, branch: string, tier: number, title: string, description: string,
+  reward: string, parents: string[], durationMin: number,
+): SkillNode => ({
+  id, path, branch, tier, title, description, reward, parents,
+  xpRequired: [0, 1500, 2000, 2600][tier] ?? 3000,
+  quest: { title: `Skill quest: ${title}`, durationMin, xp: 30 + durationMin, statGain: 3 + tier },
+});
+
+export const SKILL_NODES: SkillNode[] = [
+  n("py-basics", "learning", "Coding", 0, "Python basics", "Variables, loops and functions: your first spells.", "🐍 Python Pin", [], 25),
+  n("py-data", "learning", "Coding", 1, "Data structures", "Lists, dicts and sets for organizing your loot.", "📦 Data Satchel", ["py-basics"], 30),
+  n("py-web", "learning", "Coding", 2, "Build a web app", "Ship a tiny Flask app to the world.", "🌐 Web Weaver Cape", ["py-data"], 45),
+  n("py-ml", "learning", "Coding", 3, "Intro to ML", "Train your first model on real data.", "🤖 Robo Companion", ["py-web"], 60),
+  n("bio-cell", "learning", "Biology", 0, "The cell", "Organelles, membranes and the machinery of life.", "🔬 Pocket Microscope", [], 25),
+  n("bio-gen", "learning", "Biology", 1, "Genetics", "DNA, genes and how traits are inherited.", "🧬 Helix Charm", ["bio-cell"], 30),
+  n("bio-eco", "learning", "Biology", 2, "Ecosystems", "How energy flows through living systems.", "🌿 Grove Crown", ["bio-gen"], 40),
+  n("psy-mind", "learning", "Psychology", 0, "How we think", "Attention, memory and cognitive biases.", "🧠 Thinking Cap", [], 25),
+  n("psy-habit", "learning", "Psychology", 1, "Habit science", "Cue, routine, reward: hack your own loops.", "🔁 Loop Ring", ["psy-mind"], 30),
+  n("psy-social", "learning", "Psychology", 2, "Social psychology", "Why groups behave the way they do.", "🤝 Ally Banner", ["psy-habit"], 40),
+  n("str-core", "body", "Strength", 0, "Core foundations", "Planks and bridges for a solid base.", "🛡️ Core Shield", [], 15),
+  n("str-push", "body", "Strength", 1, "Push-up path", "Build up to 20 clean push-ups.", "💪 Iron Bracers", ["str-core"], 20),
+  n("str-full", "body", "Strength", 2, "Full-body circuit", "A 30 min strength circuit.", "🏋️ Titan Belt", ["str-push"], 30),
+  n("car-walk", "body", "Cardio", 0, "Daily walks", "10k steps as a habit.", "👣 Trail Boots", [], 30),
+  n("car-run", "body", "Cardio", 1, "Couch to 5K", "Your first continuous 5 km run.", "🏃 Wind Sneakers", ["car-walk"], 30),
+  n("car-hiit", "body", "Cardio", 2, "HIIT sprints", "Short, sharp intervals.", "⚡ Lightning Band", ["car-run"], 20),
+  n("calm-breath", "mind", "Calm", 0, "Box breathing", "4-4-4-4 breathing for instant calm.", "🫧 Bubble Aura", [], 10),
+  n("calm-med", "mind", "Calm", 1, "Daily meditation", "Ten quiet minutes, every day.", "🪷 Lotus Seat", ["calm-breath"], 10),
+  n("calm-journal", "mind", "Calm", 2, "Reflective journaling", "Turn days into lessons.", "📔 Sage Journal", ["calm-med"], 15),
+  n("foc-pomo", "mind", "Focus", 0, "Pomodoro", "25 min focus, 5 min rest.", "🍅 Tomato Timer", [], 25),
+  n("foc-deep", "mind", "Focus", 1, "Deep work block", "90 minutes, no notifications.", "🎧 Focus Headphones", ["foc-pomo"], 90),
+  n("foc-digital", "mind", "Focus", 2, "Digital detox", "A screen-free evening.", "📵 Quiet Charm", ["foc-deep"], 60),
+  n("hyd-water", "nutrition", "Hydration", 0, "2L a day", "Keep your water flask full.", "💧 Crystal Flask", [], 5),
+  n("hyd-tea", "nutrition", "Hydration", 1, "Swap soda for tea", "A week of fizz-free days.", "🍵 Tea Talisman", ["hyd-water"], 5),
+  n("cook-veg", "nutrition", "Cooking", 0, "Veggie basics", "Three vegetables you can cook well.", "🥕 Carrot Blade", [], 30),
+  n("cook-prep", "nutrition", "Cooking", 1, "Meal prep Sunday", "Cook once, eat well all week.", "🍱 Bento Box", ["cook-veg"], 60),
+  n("cook-chef", "nutrition", "Cooking", 2, "Home chef", "A balanced three-course dinner.", "👨‍🍳 Chef's Hat", ["cook-prep"], 90),
+];
+
+export const initialCompletedNodes = ["py-basics", "bio-cell", "str-core", "calm-breath"];

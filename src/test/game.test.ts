@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { useGame, xpToNext, unlockedFor, minStat, generateQuests, planWeek } from "@/store/game";
+import { useGame, xpToNext, unlockedFor, minStat, generateQuests, planWeek, nodeStatus } from "@/store/game";
+import { SKILL_NODES } from "@/data/mock";
 import { weekEvents, initialWeekQuests } from "@/data/mock";
 import { mockUser, mockQuests } from "@/data/mock";
 
@@ -66,5 +67,19 @@ describe("game rules", () => {
       if (a === b || a.day !== b.day) continue;
       expect(a.startMin < b.startMin + b.durationMin && b.startMin < a.startMin + a.durationMin).toBe(false);
     }
+  });
+  it("skill nodes: locked until parents done and XP met; starting adds a quest; completing it completes the node", () => {
+    useGame.getState().reset();
+    const data = SKILL_NODES.find((x) => x.id === "py-data")!;
+    const web = SKILL_NODES.find((x) => x.id === "py-web")!;
+    expect(nodeStatus(data, ["py-basics"], 1600)).toBe("unlocked");
+    expect(nodeStatus(data, ["py-basics"], 1400)).toBe("locked");
+    expect(nodeStatus(web, ["py-basics"], 9999)).toBe("locked");
+    expect(useGame.getState().startSkillQuest("py-web")).toBe(false);
+    expect(useGame.getState().startSkillQuest("py-data")).toBe(true);
+    expect(useGame.getState().startSkillQuest("py-data")).toBe(false);
+    const q = useGame.getState().quests.find((x) => x.skillNodeId === "py-data")!;
+    useGame.getState().completeQuest(q.id);
+    expect(useGame.getState().completedNodes).toContain("py-data");
   });
 });
