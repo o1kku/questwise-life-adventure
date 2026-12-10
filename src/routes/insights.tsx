@@ -47,9 +47,9 @@ function InsightsPage() {
       <h1 className="text-3xl font-bold">Insights</h1>
       <p className="mb-6 text-sm text-muted-foreground">Your last 14 days at a glance.</p>
       <div className="grid gap-4 md:grid-cols-2">
-        <Card title="Stat balance" sub="Your four paths right now" className="md:row-span-2">
+        <Card title="Stat balance" sub="Your four paths right now" >
           <ResponsiveContainer>
-            <RadarChart data={radar} outerRadius="72%">
+            <RadarChart data={radar} outerRadius="78%">
               <PolarGrid stroke="var(--border)" />
               <PolarAngleAxis dataKey="stat" tick={{ fill: "var(--foreground)", fontSize: 11 }} />
               <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
