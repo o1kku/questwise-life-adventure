@@ -12,7 +12,7 @@ const C = {
 };
 
 interface Props { equipped: Record<Slot, string | null>; balance: number }
-interface Part { g: THREE.BufferGeometry; color: string; pos: [number, number, number]; rot?: [number, number, number] }
+interface Part { g: THREE.BufferGeometry; color: string; pos: [number, number, number]; rot?: [number, number, number]; eq?: boolean }
 
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 const cyl = (rt: number, rb: number, h: number, seg = 6) => new THREE.CylinderGeometry(rt, rb, h, seg);
@@ -25,7 +25,7 @@ function buildParts(has: (id: string) => boolean): Part[] {
     // helmet
     { g: box(0.42, 0.4, 0.42), color: C.plate, pos: [0, 0.92, 0] },
     { g: box(0.34, 0.12, 0.36), color: C.plate, pos: [0, 0.7, 0.02] }, // jaw
-    { g: box(0.36, 0.09, 0.06), color: has("glasses") ? C.learning : C.cyan, pos: [0, 0.93, 0.22] }, // visor
+    { g: box(0.36, 0.09, 0.06), color: has("glasses") ? C.learning : C.cyan, pos: [0, 0.93, 0.22], eq: has("glasses") }, // visor
     { g: box(0.06, 0.18, 0.2), color: C.cyan, pos: [0.24, 0.9, 0] },
     { g: box(0.06, 0.18, 0.2), color: C.cyan, pos: [-0.24, 0.9, 0] },
     { g: cyl(0.08, 0.1, 0.12), color: C.dark, pos: [0, 0.6, 0] }, // neck
@@ -49,24 +49,25 @@ function buildParts(has: (id: string) => boolean): Part[] {
       { g: box(0.17, 0.4, 0.2), color: suit, pos: [s * 0.13, -0.58, 0] }, // thigh
       { g: box(0.16, 0.1, 0.06), color: C.plate, pos: [s * 0.13, -0.82, 0.1] }, // knee
       { g: box(0.15, 0.38, 0.17), color: C.plate, pos: [s * 0.13, -1.02, 0] }, // shin
-      { g: box(0.18, 0.1, 0.3), color: has("sneakers") ? C.body : C.dark, pos: [s * 0.13, -1.25, 0.05] }, // boot
+      { g: box(0.18, 0.1, 0.3), color: has("sneakers") ? C.body : C.dark, pos: [s * 0.13, -1.25, 0.05], eq: has("sneakers") }, // boot
     );
   }
-  if (has("headband")) p.push({ g: box(0.46, 0.06, 0.46), color: C.body, pos: [0, 1.04, 0] });
-  if (has("glasses")) p.push({ g: box(0.02, 0.26, 0.02), color: C.learning, pos: [-0.27, 1.12, 0], rot: [0, 0, 0.4] });
-  if (has("leaf")) p.push({ g: box(0.08, 0.12, 0.03), color: C.nutrition, pos: [0.16, 0.46, 0.27], rot: [0, 0, 0.6] });
+  if (has("headband")) p.push({ g: box(0.56, 0.08, 0.56), color: C.body, pos: [0, 1.0, 0], eq: true });
+  if (has("glasses")) p.push({ g: box(0.02, 0.26, 0.02), color: C.learning, pos: [-0.27, 1.12, 0], rot: [0, 0, 0.4], eq: true });
+  if (has("leaf")) p.push({ g: box(0.13, 0.2, 0.05), color: C.nutrition, pos: [0.17, 0.46, 0.29], rot: [0, 0, 0.6], eq: true });
   if (has("laptop")) {
-    p.push({ g: box(0.5, 0.32, 0.02), color: C.learning, pos: [0.66, -0.12, 0.3], rot: [-0.4, -0.5, 0] });
-    p.push({ g: box(0.5, 0.02, 0.28), color: C.plate, pos: [0.62, -0.3, 0.38], rot: [0, -0.5, 0] });
+    p.push({ g: box(0.5, 0.32, 0.02), color: C.learning, pos: [0.66, -0.12, 0.3], rot: [-0.4, -0.5, 0], eq: true });
+    p.push({ g: box(0.5, 0.02, 0.28), color: C.plate, pos: [0.62, -0.3, 0.38], rot: [0, -0.5, 0], eq: true });
   } else {
     p.push({ g: cyl(0.02, 0.02, 1.4, 5), color: C.cyan, pos: [0.56, 0.1, 0.12] });
     p.push({ g: new THREE.OctahedronGeometry(0.09), color: C.xp, pos: [0.56, 0.86, 0.12] });
   }
-  if (has("hoodie")) p.push({ g: box(0.46, 0.2, 0.3), color: C.learning, pos: [0, 0.66, -0.2], rot: [0.4, 0, 0] }); // hood
+  if (has("hoodie")) p.push({ g: box(0.5, 0.34, 0.24), color: C.learning, pos: [0, 0.95, -0.34], rot: [0.35, 0, 0], eq: true }); // hood
   return p;
 }
 
-const COUNT = 7000;
+const COUNT = 13000;
+const EQ_WEIGHT = 3.5; // equipment parts are small, so they get extra dots
 
 function ParticleHero({ has, aura, hover }: { has: (id: string) => boolean; aura: boolean; hover: { current: boolean } }) {
   const key = ["hoodie", "glasses", "headband", "sneakers", "laptop", "leaf"].map((i) => (has(i) ? 1 : 0)).join("");
@@ -75,7 +76,7 @@ function ParticleHero({ has, aura, hover }: { has: (id: string) => boolean; aura
     const areas = parts.map((pt) => {
       pt.g.computeBoundingBox();
       const s = new THREE.Vector3(); pt.g.boundingBox?.getSize(s);
-      return 2 * (s.x * s.y + s.y * s.z + s.x * s.z) + 0.02;
+      return (2 * (s.x * s.y + s.y * s.z + s.x * s.z) + 0.02) * (pt.eq ? EQ_WEIGHT : 1);
     });
     const total = areas.reduce((a, b) => a + b, 0);
     const home = new Float32Array(COUNT * 3), col = new Float32Array(COUNT * 3);
@@ -90,11 +91,11 @@ function ParticleHero({ has, aura, hover }: { has: (id: string) => boolean; aura
       for (let j = 0; j < n && i < COUNT; j++, i++) {
         sampler.sample(v); v.applyMatrix4(m);
         home.set([v.x, v.y, v.z], i * 3);
-        const b = 0.75 + Math.random() * 0.5;
+        const b = (pt.eq ? 1.1 : 0.75) + Math.random() * 0.5;
         col.set([c.r * b, c.g * b, c.b * b], i * 3);
       }
     });
-    if (aura) for (let j = 0; j < 900 && j < COUNT; j++) { // swap some particles into a teal aura shell
+    if (aura) for (let j = 0; j < 1600 && j < COUNT; j++) { // swap some particles into a teal aura shell
       const idx = Math.floor(Math.random() * COUNT);
       v.randomDirection().multiply(new THREE.Vector3(0.95, 1.45, 0.95)); v.y += 0.05;
       home.set([v.x, v.y, v.z], idx * 3); c.set(C.mind); col.set([c.r, c.g, c.b], idx * 3);
@@ -157,7 +158,7 @@ function ParticleHero({ has, aura, hover }: { has: (id: string) => boolean; aura
           <bufferAttribute attach="attributes-position" args={[pos, 3]} />
           <bufferAttribute attach="attributes-color" args={[data.col, 3]} />
         </bufferGeometry>
-        <pointsMaterial size={0.022} vertexColors transparent opacity={0.95} depthWrite={false} blending={THREE.AdditiveBlending} sizeAttenuation />
+        <pointsMaterial size={0.032} vertexColors transparent opacity={0.9} depthWrite={false} blending={THREE.AdditiveBlending} sizeAttenuation />
       </points>
     </group>
   );
