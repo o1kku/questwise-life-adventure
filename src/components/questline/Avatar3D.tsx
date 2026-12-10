@@ -1,5 +1,6 @@
 import { useMemo, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
 import { ROOM_TIERS, type Slot } from "@/data/mock";
@@ -200,12 +201,13 @@ export default function Avatar3D({ equipped, balance }: Props) {
   const lit = ROOM_TIERS.filter((t) => balance >= t.min).length;
   const hover = useRef(false);
   return (
-    <div className="aspect-square w-full max-w-md" role="img" aria-label="Your hero as a floating cloud of particles. Hover to scatter them."
+    <div className="aspect-square w-full max-w-md cursor-grab active:cursor-grabbing" role="img" aria-label="Your hero as a floating cloud of particles. Hover to scatter them, drag to rotate."
       onPointerEnter={() => { hover.current = true; }} onPointerLeave={() => { hover.current = false; }}>
       <Canvas camera={{ position: [0, 0.1, 5], fov: 40 }} dpr={[1, 2]} gl={{ alpha: true, antialias: true }}>
         <ParticleHero has={has} aura={has("aura")} hover={hover} />
         <Satellites lit={lit} />
         <Platform balance={balance} />
+        <OrbitControls enablePan={false} enableZoom={false} minPolarAngle={Math.PI / 4} maxPolarAngle={Math.PI / 1.7} target={[0, -0.1, 0]} />
       </Canvas>
     </div>
   );
