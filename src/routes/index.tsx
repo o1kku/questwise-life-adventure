@@ -1,23 +1,158 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { Check, Clock, Sparkles } from "lucide-react";
+import { companion, PATHS, STAT_PATH, type StatId } from "@/data/mock";
+import { useGame, xpToNext } from "@/store/game";
+import { Avatar } from "@/components/questline/Avatar";
+import { LevelUpModal } from "@/components/questline/LevelUpModal";
+import { pathStyles } from "@/components/questline/pathStyles";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: "Hub — Questline" },
+      { name: "description", content: "Your hero, stats and today's quests in Questline." },
+      { property: "og:title", content: "Hub — Questline" },
+      { property: "og:description", content: "Your hero, stats and today's quests in Questline." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Hub,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+interface Floater { id: string; xp: number; x: number; y: number; tx: number; ty: number }
+
+function Hub() {
+  const { user, quests, completeQuest } = useGame();
+  const xpBarRef = useRef<HTMLDivElement>(null);
+  const [floaters, setFloaters] = useState<Floater[]>([]);
+  const need = xpToNext(user.level);
+  const done = quests.filter((q) => q.status === "done").length;
+
+  const onCheck = (id: string, xp: number, el: HTMLElement) => {
+    if (floaters.some((f) => f.id === id)) return;
+    const from = el.getBoundingClientRect();
+    const to = xpBarRef.current?.getBoundingClientRect();
+    setFloaters((f) => [...f, {
+      id, xp, x: from.left, y: from.top,
+      tx: to ? to.left + to.width * Math.min(1, user.xp / need) : from.left,
+      ty: to ? to.top - 10 : from.top - 80,
+    }]);
+  };
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="mx-auto grid max-w-6xl gap-6 p-4 md:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      {/* Hero */}
+      <section className="rounded-3xl border border-border bg-card p-6">
+        <div className="text-center">
+          <h1 className="text-3xl font-bold">{user.name}</h1>
+          <p className="text-sm text-muted-foreground">{user.title}</p>
+        </div>
+        <Avatar level={user.level} />
+        <div className="mt-2">
+          <div className="mb-1 flex justify-between text-sm font-bold">
+            <span className="text-xp">XP</span>
+            <span className="text-muted-foreground">{user.xp} / {need}</span>
+          </div>
+          <div ref={xpBarRef} className="h-4 overflow-hidden rounded-full bg-muted">
+            <motion.div className="h-full rounded-full text-xp glow" style={{ background: "var(--gradient-xp)" }}
+              animate={{ width: `${Math.min(100, (user.xp / need) * 100)}%` }}
+              transition={{ type: "spring", stiffness: 80, damping: 16 }} />
+          </div>
+        </div>
+        <div className="mt-6 space-y-3">
+          {(Object.keys(user.stats) as StatId[]).map((stat) => {
+            const p = STAT_PATH[stat];
+            const s = pathStyles[p];
+            const value = user.stats[stat];
+            return (
+              <div key={stat}>
+                <div className="mb-1 flex justify-between text-sm">
+                  <span className="font-bold"><span className={s.text}>{stat}</span> <span className="text-muted-foreground">· {PATHS[p].label}</span></span>
+                  <span className="font-bold tabular-nums">{value}</span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                  <motion.div className={`h-full rounded-full glow ${s.bg} ${s.text}`}
+                    animate={{ width: `${value}%` }} transition={{ type: "spring", stiffness: 90, damping: 15 }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="flex flex-col gap-6">
+        {/* Companion */}
+        <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
+          className="flex gap-4 rounded-3xl border border-learning/40 bg-learning/10 p-5">
+          <motion.div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-learning text-2xl"
+            animate={{ rotate: [0, -8, 8, 0] }} transition={{ duration: 2.5, repeat: Infinity, repeatDelay: 2 }}>
+            🦉
+          </motion.div>
+          <div className="min-w-0">
+            <p className="flex items-center gap-1 font-display font-semibold text-learning">
+              <Sparkles className="size-4" /> {companion.name}, your companion
+            </p>
+            <p className="mt-1 text-foreground/90">{companion.message}</p>
+          </div>
+        </motion.section>
+
+        {/* Quests */}
+        <section className="rounded-3xl border border-border bg-card p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-2xl font-bold">Today's quests</h2>
+            <span className="rounded-full bg-muted px-3 py-1 text-sm font-bold">{done}/{quests.length}</span>
+          </div>
+          <ul className="space-y-3">
+            {quests.map((q, i) => {
+              const s = pathStyles[q.path];
+              const isDone = q.status === "done";
+              const pending = floaters.some((f) => f.id === q.id);
+              return (
+                <motion.li key={q.id} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.06 }}
+                  className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border p-3 transition ${s.border} ${isDone ? "opacity-55" : s.soft}`}>
+                  <button
+                    aria-label={isDone ? `${q.title} completed` : `Complete ${q.title}`}
+                    disabled={isDone || pending}
+                    onClick={(e) => onCheck(q.id, q.xp, e.currentTarget)}
+                    className={`grid size-9 place-items-center rounded-xl border-2 transition hover:scale-110 ${s.border} ${isDone || pending ? `${s.bg} text-background` : "bg-background/40"}`}>
+                    {(isDone || pending) && <Check className="size-5" strokeWidth={3} />}
+                  </button>
+                  <div className="min-w-0">
+                    <p className={`truncate font-bold ${isDone ? "line-through" : ""}`}>{q.title}</p>
+                    <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className={`font-bold ${s.text}`}>{PATHS[q.path].label}</span>
+                      <Clock className="size-3" /> {q.scheduledAt} · {q.durationMin} min
+                      <span>· +{q.statGain} {PATHS[q.path].stat}</span>
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-xp/15 px-2.5 py-1 font-display text-sm font-semibold text-xp">+{q.xp} XP</span>
+                </motion.li>
+              );
+            })}
+          </ul>
+        </section>
+      </div>
+
+      <AnimatePresence>
+        {floaters.map((f) => (
+          <motion.div key={f.id}
+            className="pointer-events-none fixed left-0 top-0 z-40 font-display text-2xl font-bold text-xp drop-shadow-lg"
+            initial={{ x: f.x, y: f.y, scale: 0.6, opacity: 0 }}
+            animate={{ x: [f.x, f.x, f.tx], y: [f.y, f.y - 40, f.ty], scale: [0.6, 1.3, 0.8], opacity: [0, 1, 1] }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1.1, ease: "easeInOut", times: [0, 0.3, 1] }}
+            onAnimationComplete={() => {
+              completeQuest(f.id);
+              setFloaters((all) => all.filter((x) => x.id !== f.id));
+            }}>
+            +{f.xp} XP
+          </motion.div>
+        ))}
+      </AnimatePresence>
+      <LevelUpModal />
     </div>
   );
 }

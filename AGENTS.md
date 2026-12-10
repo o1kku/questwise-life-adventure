@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Questline
+- All mock data lives in src/data/mock.ts and all app state in the zustand store src/store/game.ts — demo has no backend.
+- Path color classes come from the literal map in src/components/questline/pathStyles.ts so Tailwind sees them.
+- canvas-confetti is imported dynamically inside effects (browser-only).
