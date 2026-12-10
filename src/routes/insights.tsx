@@ -29,7 +29,7 @@ const tooltip = {
 
 function Card({ title, sub, children, className = "" }: { title: string; sub: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-3xl border border-border bg-card p-5 ${className}`}>
+    <section className={`rounded-lg border border-border bg-card p-5 ${className}`}>
       <h2 className="text-lg font-bold">{title}</h2>
       <p className="mb-3 text-xs text-muted-foreground">{sub}</p>
       <div className="h-56">{children}</div>

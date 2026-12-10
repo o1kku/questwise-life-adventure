@@ -20,7 +20,7 @@ export function AppSidebar() {
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <div className="flex items-center gap-2 px-1 py-2">
-          <div className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary font-display text-lg font-bold text-primary-foreground">Q</div>
+          <div className="grid size-8 shrink-0 place-items-center rounded-sm bg-primary font-display text-lg font-bold text-primary-foreground">Q</div>
           {!collapsed && <span className="font-display text-xl font-bold tracking-wide">Questline</span>}
         </div>
       </SidebarHeader>

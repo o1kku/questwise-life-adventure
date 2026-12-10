@@ -69,8 +69,8 @@ function CalendarPage() {
       <AnimatePresence mode="wait">
         {(thinking || planMessage) && (
           <motion.div key={thinking ? "t" : planMessage} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-            className="mb-4 flex gap-3 rounded-3xl border border-learning/40 bg-learning/10 p-4" aria-live="polite">
-            <div className="grid size-10 shrink-0 place-items-center rounded-2xl bg-learning text-xl">🦉</div>
+            className="mb-4 flex gap-3 rounded-lg border border-learning/40 bg-learning/10 p-4" aria-live="polite">
+            <div className="grid size-10 shrink-0 place-items-center rounded-md bg-learning text-xl">🦉</div>
             <div className="min-w-0">
               <p className="flex items-center gap-1 font-display font-semibold text-learning"><Sparkles className="size-4" /> Pip</p>
               {thinking ? (
@@ -87,7 +87,7 @@ function CalendarPage() {
         )}
       </AnimatePresence>
 
-      <div className="overflow-x-auto rounded-3xl border border-border bg-card p-3">
+      <div className="overflow-x-auto rounded-lg border border-border bg-card p-3">
         <div className="grid min-w-[760px] gap-x-1"
           style={{ gridTemplateColumns: "52px repeat(7, minmax(0, 1fr))", gridTemplateRows: `auto repeat(${ROWS}, 26px)` }}>
           {WEEK_DAYS.map((d, i) => (

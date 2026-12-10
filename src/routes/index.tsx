@@ -5,14 +5,17 @@ import { useServerFn } from "@tanstack/react-start";
 import { getHubMessage } from "@/lib/companion.functions";
 import { withFallback } from "@/lib/with-timeout";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Clock, Play, RotateCcw, Sparkles, X } from "lucide-react";
-import { companion, PATHS, WEEK_DAYS, weekEvents, STAT_PATH, type StatId } from "@/data/mock";
+import { Check, ChevronLeft, Clock, Play, RotateCcw, Sparkles, X } from "lucide-react";
+import { companion, PATHS, SKILL_NODES, type PathId, WEEK_DAYS, weekEvents, STAT_PATH, type StatId } from "@/data/mock";
 import { minStat, useGame, xpToNext } from "@/store/game";
 import { Inventory } from "@/components/questline/Inventory";
 import { ROOM_TIERS, SIM_END_MIN, SIM_START_MIN, type User } from "@/data/mock";
 import { Avatar } from "@/components/questline/Avatar";
 import { LevelUpModal } from "@/components/questline/LevelUpModal";
 import { pathStyles } from "@/components/questline/pathStyles";
+import { SkillTree } from "@/components/questline/SkillTree";
+
+const PATH_IDS = Object.keys(PATHS) as PathId[];
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -57,6 +60,16 @@ function Hub() {
     });
     return () => { alive = false; };
   }, [day, askHub, setCompanionMessage]);
+
+  const [openPath, setOpenPath] = useState<PathId | null>(null);
+  const [lastPath, setLastPath] = useState<PathId>("learning");
+  useEffect(() => { if (openPath) setLastPath(openPath); }, [openPath]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenPath(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const shownPath = openPath ?? lastPath;
 
   const [clock, setClock] = useState<number | null>(null);
   const [ending, setEnding] = useState(false);
@@ -145,148 +158,192 @@ function Hub() {
   };
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 p-4 md:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-      {/* Hero */}
-      <section className="rounded-3xl border border-border bg-card p-6">
-        <div className="text-center">
-          <h1 className="text-3xl font-bold">{user.name}</h1>
-          <p className="text-sm text-muted-foreground">{user.title}</p>
-        </div>
-        <div className="mt-4">
-          <Avatar level={user.level} equipped={equipped} balance={balance} />
-          <p className="mt-2 text-center text-xs text-muted-foreground">
-            Room brightness follows your lowest stat ({balance}).
-            {nextDecor ? ` Raise it to ${nextDecor.min} for a ${nextDecor.label.toLowerCase()}.` : " Fully decorated!"}
-          </p>
-        </div>
-        <div className="mt-2">
-          <div className="mb-1 flex justify-between text-sm font-bold">
-            <span className="text-xp">XP</span>
-            <span className="text-muted-foreground">{user.xp} / {need}</span>
-          </div>
-          <div ref={xpBarRef} className="h-4 overflow-hidden rounded-full bg-muted">
-            <motion.div className="h-full rounded-full text-xp glow" style={{ background: "var(--gradient-xp)" }}
-              animate={{ width: `${Math.min(100, (user.xp / need) * 100)}%` }}
-              transition={{ type: "spring", stiffness: 80, damping: 16 }} />
-          </div>
-        </div>
-        <div className="mt-6 space-y-3">
-          {(Object.keys(user.stats) as StatId[]).map((stat) => {
-            const p = STAT_PATH[stat];
-            const s = pathStyles[p];
-            const value = user.stats[stat];
-            return (
-              <div key={stat}>
-                <div className="mb-1 flex justify-between text-sm">
-                  <span className="font-bold"><span className={s.text}>{stat}</span> <span className="text-muted-foreground">· {PATHS[p].label}</span></span>
-                  <span className="font-bold tabular-nums">{value}</span>
-                </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                  <motion.div className={`h-full rounded-full glow ${s.bg} ${s.text}`}
-                    animate={{ width: `${value}%` }} transition={{ type: "spring", stiffness: 90, damping: 15 }} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <Inventory />
-      </section>
-
-      <div className="flex flex-col gap-6">
-        {/* Companion */}
-        <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-          className="flex gap-4 rounded-3xl border border-learning/40 bg-learning/10 p-5">
-          <motion.div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-learning text-2xl"
-            animate={{ rotate: [0, -8, 8, 0] }} transition={{ duration: 2.5, repeat: Infinity, repeatDelay: 2 }}>
-            🦉
-          </motion.div>
-          <div className="min-w-0">
-            <p className="flex items-center gap-1 font-display font-semibold text-learning">
-              <Sparkles className="size-4" /> {companion.name}, your companion
-            </p>
-            {pipThinking ? (
-              <div className="mt-2 flex items-center gap-1.5" aria-label="Pip is thinking">
-                {[0, 1, 2].map((i) => (
-                  <motion.span key={i} className="size-2 rounded-full bg-learning"
-                    animate={{ y: [0, -5, 0], opacity: [0.4, 1, 0.4] }} transition={{ duration: 0.7, repeat: Infinity, delay: i * 0.15 }} />
-                ))}
-              </div>
-            ) : (
-              <motion.p key={companionMessage} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-1 text-foreground/90">{companionMessage}</motion.p>
-            )}
-          </div>
-        </motion.section>
-
-        <AnimatePresence>
-          {daySummary && (
-            <motion.section key={daySummary.day} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }}
-              aria-label="Day summary" className="relative rounded-3xl border border-xp/50 bg-xp/10 p-5">
-              <button onClick={dismissSummary} aria-label="Close day summary" className="absolute right-3 top-3 rounded-full p-1 text-muted-foreground hover:bg-muted">
-                <X className="size-4" />
-              </button>
-              <p className="font-display text-sm font-semibold uppercase tracking-widest text-xp">Day {daySummary.day} summary</p>
-              <p className="mt-1 font-display text-3xl font-bold">+{daySummary.xpGained} XP
-                {daySummary.levelsGained > 0 && <span className="ml-2 text-lg text-xp">· +{daySummary.levelsGained} level{daySummary.levelsGained > 1 ? "s" : ""}</span>}
-              </p>
-              <div className="mt-3 grid grid-cols-4 gap-2">
-                {(Object.keys(daySummary.statChanges) as StatId[]).map((st) => (
-                  <div key={st} className={`rounded-xl p-2 text-center ${pathStyles[STAT_PATH[st]].soft}`}>
-                    <p className={`text-xs font-bold ${pathStyles[STAT_PATH[st]].text}`}>{st}</p>
-                    <p className="font-display text-lg font-bold">+{daySummary.statChanges[st]}</p>
+    <div className="relative h-[calc(100svh-3rem)] overflow-hidden" style={{ containerType: "inline-size" }}>
+      <motion.div className="flex h-full" animate={{ x: openPath ? "-72cqw" : "0cqw" }}
+        transition={{ type: "spring", stiffness: 70, damping: 18 }}>
+        {/* Command deck */}
+        <div className="h-full w-[100cqw] shrink-0 overflow-y-auto" onMouseEnter={() => openPath && setOpenPath(null)}>
+          <div className="grid min-h-full gap-6 p-4 md:p-6 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)_170px]">
+            {/* Left: comms + quests */}
+            <div className="flex flex-col gap-4">
+              <motion.section initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} className="hud border-primary/30 p-4">
+                <p className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.25em] text-primary">
+                  <motion.span className="size-1.5 rounded-full bg-primary" animate={{ opacity: [1, 0.2, 1] }} transition={{ duration: 1.2, repeat: Infinity }} />
+                  <Sparkles className="size-3.5" /> {companion.name} · AI link
+                </p>
+                {pipThinking ? (
+                  <div className="mt-3 flex items-center gap-1.5" aria-label="Pip is thinking">
+                    {[0, 1, 2].map((i) => (
+                      <motion.span key={i} className="h-1 w-4 bg-primary"
+                        animate={{ opacity: [0.2, 1, 0.2] }} transition={{ duration: 0.8, repeat: Infinity, delay: i * 0.15 }} />
+                    ))}
                   </div>
-                ))}
-              </div>
-              <p className="mt-3 text-sm text-muted-foreground">
-                {daySummary.itemsUnlocked.length > 0
-                  ? <>Items unlocked: {daySummary.itemsUnlocked.map((i) => `${i.emoji} ${i.name}`).join(", ")}</>
-                  : "No new items today. Keep going!"}
-              </p>
-            </motion.section>
-          )}
-        </AnimatePresence>
+                ) : (
+                  <motion.p key={companionMessage} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-2 text-base leading-snug text-foreground/90">{companionMessage}</motion.p>
+                )}
+              </motion.section>
 
-        {/* Quests */}
-        <section className="rounded-3xl border border-border bg-card p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-2xl font-bold">Today's quests <span className="text-base font-semibold text-muted-foreground">· Day {day}</span></h2>
-            <span className="rounded-full bg-muted px-3 py-1 text-sm font-bold">{done}/{quests.length}</span>
-          </div>
-          <ul className="space-y-3">
-            {quests.map((q, i) => {
-              const s = pathStyles[q.path];
-              const isDone = q.status === "done";
-              const pending = floaters.some((f) => f.id === q.id);
-              return (
-                <motion.li key={q.id} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.06 }}
-                  className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border p-3 transition ${s.border} ${isDone ? "opacity-55" : s.soft}`}>
-                  <button
-                    data-quest-id={q.id}
-                    aria-label={isDone ? `${q.title} completed` : `Complete ${q.title}`}
-                    disabled={isDone || pending}
-                    onClick={(e) => onCheck(q.id, q.xp, e.currentTarget)}
-                    className={`grid size-9 place-items-center rounded-xl border-2 transition hover:scale-110 ${s.border} ${isDone || pending ? `${s.bg} text-background` : "bg-background/40"}`}>
-                    {(isDone || pending) && <Check className="size-5" strokeWidth={3} />}
-                  </button>
-                  <div className="min-w-0">
-                    <p className={`truncate font-bold ${isDone ? "line-through" : ""}`}>{q.title}</p>
-                    <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span className={`font-bold ${s.text}`}>{PATHS[q.path].label}</span>
-                      <Clock className="size-3" /> {q.scheduledAt} · {q.durationMin} min
-                      <span>· +{q.statGain} {PATHS[q.path].stat}</span>
+              <AnimatePresence>
+                {daySummary && (
+                  <motion.section key={daySummary.day} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
+                    aria-label="Day summary" className="hud relative border-xp/50 p-4">
+                    <button onClick={dismissSummary} aria-label="Close day summary" className="absolute right-3 top-3 p-1 text-muted-foreground hover:text-foreground">
+                      <X className="size-4" />
+                    </button>
+                    <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-xp">Day {daySummary.day} summary</p>
+                    <p className="mt-1 font-display text-2xl font-bold text-glow text-xp">+{daySummary.xpGained} XP
+                      {daySummary.levelsGained > 0 && <span className="ml-2 text-sm">· +{daySummary.levelsGained} level{daySummary.levelsGained > 1 ? "s" : ""}</span>}
                     </p>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-xp/15 px-2.5 py-1 font-display text-sm font-semibold text-xp">+{q.xp} XP</span>
-                </motion.li>
-              );
-            })}
-          </ul>
-        </section>
-      </div>
+                    <div className="mt-3 grid grid-cols-4 gap-1.5">
+                      {(Object.keys(daySummary.statChanges) as StatId[]).map((st) => (
+                        <div key={st} className={`rounded-sm p-1.5 text-center ${pathStyles[STAT_PATH[st]].soft}`}>
+                          <p className={`font-mono text-[10px] ${pathStyles[STAT_PATH[st]].text}`}>{st}</p>
+                          <p className="font-display text-sm font-bold">+{daySummary.statChanges[st]}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      {daySummary.itemsUnlocked.length > 0
+                        ? <>Items unlocked: {daySummary.itemsUnlocked.map((i) => `${i.emoji} ${i.name}`).join(", ")}</>
+                        : "No new items today. Keep going!"}
+                    </p>
+                  </motion.section>
+                )}
+              </AnimatePresence>
+
+              <section className="hud p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-sm font-bold uppercase">Today's quests <span className="font-mono text-xs font-normal text-muted-foreground">· Day {day}</span></h2>
+                  <span className="font-mono text-xs text-primary">{done}/{quests.length}</span>
+                </div>
+                <ul className="space-y-2">
+                  {quests.map((q, i) => {
+                    const s = pathStyles[q.path];
+                    const isDone = q.status === "done";
+                    const pending = floaters.some((f) => f.id === q.id);
+                    return (
+                      <motion.li key={q.id} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }}
+                        className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 border-l-2 bg-background/30 py-2 pl-2 pr-2 ${s.border} ${isDone ? "opacity-45" : ""}`}>
+                        <button
+                          data-quest-id={q.id}
+                          aria-label={isDone ? `${q.title} completed` : `Complete ${q.title}`}
+                          disabled={isDone || pending}
+                          onClick={(e) => onCheck(q.id, q.xp, e.currentTarget)}
+                          className={`grid size-7 place-items-center rounded-sm border transition hover:scale-110 ${s.border} ${isDone || pending ? `${s.bg} text-background` : ""}`}>
+                          {(isDone || pending) && <Check className="size-4" strokeWidth={3} />}
+                        </button>
+                        <div className="min-w-0">
+                          <p className={`truncate font-semibold leading-tight ${isDone ? "line-through" : ""}`}>{q.title}</p>
+                          <p className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+                            <span className={s.text}>{PATHS[q.path].stat}</span>
+                            <Clock className="size-3" /> {q.scheduledAt} · {q.durationMin}m
+                            <span className="ml-auto text-xp">+{q.xp} XP</span>
+                          </p>
+                        </div>
+                      </motion.li>
+                    );
+                  })}
+                </ul>
+              </section>
+            </div>
+
+            {/* Center: floating hero */}
+            <section className="flex flex-col items-center">
+              <p className="font-mono text-[11px] uppercase tracking-[0.35em] text-muted-foreground">{user.title}</p>
+              <h1 className="text-3xl font-bold text-glow text-primary">{user.name.toUpperCase()}</h1>
+              <div className="relative mt-2 w-full" style={{ backgroundImage: "var(--gradient-hero)" }}>
+                <Avatar level={user.level} equipped={equipped} balance={balance} />
+              </div>
+              <p className="mt-1 text-center font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                Core sync {balance}%{nextDecor ? ` · next satellite at ${nextDecor.min}` : " · all satellites online"}
+              </p>
+              <div className="mt-4 w-full max-w-md">
+                <div className="mb-1 flex justify-between font-mono text-xs">
+                  <span className="text-xp">XP</span>
+                  <span className="text-muted-foreground">{user.xp} / {need}</span>
+                </div>
+                <div ref={xpBarRef} className="h-2 overflow-hidden bg-muted">
+                  <motion.div className="h-full text-xp glow" style={{ background: "var(--gradient-xp)" }}
+                    animate={{ width: `${Math.min(100, (user.xp / need) * 100)}%` }}
+                    transition={{ type: "spring", stiffness: 80, damping: 16 }} />
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3">
+                  {(Object.keys(user.stats) as StatId[]).map((stat) => {
+                    const p = STAT_PATH[stat];
+                    const s = pathStyles[p];
+                    const value = user.stats[stat];
+                    return (
+                      <div key={stat}>
+                        <div className="mb-1 flex justify-between font-mono text-[11px]">
+                          <span><span className={s.text}>{stat}</span> <span className="text-muted-foreground">{PATHS[p].label}</span></span>
+                          <span className="tabular-nums">{value}</span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden bg-muted">
+                          <motion.div className={`h-full glow ${s.bg} ${s.text}`}
+                            animate={{ width: `${value}%` }} transition={{ type: "spring", stiffness: 90, damping: 15 }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <Inventory />
+              </div>
+            </section>
+
+            {/* Right edge: beginnings of each questline */}
+            <nav aria-label="Questlines" className="relative -mr-4 flex flex-col justify-center gap-6 md:-mr-6">
+              <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Questlines ▸</p>
+              {PATH_IDS.map((p, i) => {
+                const s = pathStyles[p];
+                const roots = SKILL_NODES.filter((n) => n.path === p && n.tier === 0);
+                return (
+                  <motion.button key={p} aria-label={`Open ${PATHS[p].label} questline`}
+                    onMouseEnter={() => !openPath && setOpenPath(p)} onFocus={() => setOpenPath(p)} onClick={() => setOpenPath(p)}
+                    initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 + i * 0.08 }}
+                    className={`group relative block py-2 text-left ${s.text}`}>
+                    <span className="font-display text-xs font-bold uppercase tracking-widest text-glow">{PATHS[p].label}</span>
+                    <span className="ml-2 font-mono text-[10px] text-muted-foreground">{PATHS[p].stat} {user.stats[PATHS[p].stat]}</span>
+                    <span className="relative mt-2 flex items-center">
+                      <span className="size-2.5 shrink-0 rotate-45 border border-current bg-current" />
+                      <span className="h-px flex-1 bg-current opacity-60 transition-opacity group-hover:opacity-100" />
+                      {roots.slice(0, 2).map((n) => (
+                        <span key={n.id} className="flex flex-1 items-center">
+                          <span className="size-2 shrink-0 rotate-45 border border-current" />
+                          <span className="h-px flex-1 bg-linear-to-r from-current to-transparent opacity-60" />
+                        </span>
+                      ))}
+                    </span>
+                  </motion.button>
+                );
+              })}
+            </nav>
+          </div>
+        </div>
+
+        {/* Questline panel, revealed by sliding the deck */}
+        <div className="h-full w-[72cqw] shrink-0 overflow-y-auto border-l border-border p-4 md:p-6" aria-hidden={!openPath}>
+          {shownPath && (
+            <>
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-muted-foreground">Questline</p>
+                  <h2 className={`text-2xl font-bold text-glow ${pathStyles[shownPath].text}`}>{PATHS[shownPath].label}</h2>
+                </div>
+                <button onClick={() => setOpenPath(null)} tabIndex={openPath ? 0 : -1}
+                  className="flex items-center gap-1 rounded-sm border border-border px-3 py-1.5 font-mono text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground">
+                  <ChevronLeft className="size-4" /> Back to hub
+                </button>
+              </div>
+              <SkillTree path={shownPath} />
+            </>
+          )}
+        </div>
+      </motion.div>
 
       <AnimatePresence>
         {floaters.map((f) => (
           <motion.div key={f.id}
-            className="pointer-events-none fixed left-0 top-0 z-40 font-display text-2xl font-bold text-xp drop-shadow-lg"
+            className="pointer-events-none fixed left-0 top-0 z-40 font-display text-xl font-bold text-xp text-glow"
             initial={{ x: f.x, y: f.y, scale: 0.6, opacity: 0 }}
             animate={{ x: [f.x, f.x, f.tx], y: [f.y, f.y - 40, f.ty], scale: [0.6, 1.3, 0.8], opacity: [0, 1, 1] }}
             exit={{ opacity: 0 }}
@@ -301,12 +358,12 @@ function Hub() {
       </AnimatePresence>
       <div className="fixed bottom-5 right-5 z-30 flex items-center gap-2">
         <button onClick={resetDemo}
-          className="flex items-center gap-1 rounded-full border border-border bg-card px-3 py-2 text-xs font-bold text-muted-foreground shadow-lg transition hover:text-foreground">
+          className="hud flex items-center gap-1 px-3 py-2 font-mono text-xs uppercase tracking-widest text-muted-foreground transition hover:text-foreground">
           <RotateCcw className="size-3.5" /> Reset demo
         </button>
         <motion.button onClick={simulate} disabled={clock !== null}
           whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-          className="flex items-center gap-2 rounded-full bg-primary px-5 py-3 font-display text-lg font-semibold text-primary-foreground shadow-xl glow disabled:opacity-90">
+          className="flex items-center gap-2 rounded-sm bg-primary px-5 py-3 font-display text-sm font-bold uppercase tracking-widest text-primary-foreground glow disabled:opacity-90">
           {clock !== null ? (
             <><Clock className="size-5" /><span className="tabular-nums" aria-label="Simulated time">{fmt(clock)}</span></>
           ) : (

@@ -25,7 +25,7 @@ export function Inventory() {
                 onClick={() => equip(item.id)}
                 aria-label={isUnlocked ? `${isOn ? "Unequip" : "Equip"} ${item.name}` : `${item.name} locked`}
                 whileHover={isUnlocked ? { scale: 1.04 } : {}}
-                className={`relative w-full rounded-2xl border p-3 text-left transition ${isUnlocked ? `${s.border} ${s.soft}` : "border-border bg-muted/40 opacity-60"} ${isOn ? "ring-2 ring-xp" : ""}`}
+                className={`relative w-full rounded-md border p-3 text-left transition ${isUnlocked ? `${s.border} ${s.soft}` : "border-border bg-muted/40 opacity-60"} ${isOn ? "ring-2 ring-xp" : ""}`}
               >
                 <div className="flex items-center justify-between">
                   <span className={`text-2xl ${isUnlocked ? "" : "grayscale"}`}>{item.emoji}</span>
