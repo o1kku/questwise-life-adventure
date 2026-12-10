@@ -157,6 +157,8 @@ interface GameState {
   equipped: Record<Slot, string | null>;
   newUnlocks: Item[];
   completeQuest: (id: string) => void;
+  /** Log a finished squat session as a completed Body quest; returns the XP awarded. */
+  logSquatSession: (reps: number) => number;
   dismissLevelUp: () => void;
   equip: (itemId: string) => void;
   clearNewUnlocks: () => void;
@@ -197,6 +199,18 @@ export const useGame = create<GameState>((set, get) => ({
     set({ weekQuests: [...kept, ...plan.quests], planMessage: plan.message });
   },
   reset: () => set(initialState()),
+  logSquatSession: (reps) => {
+    const r = squatReward(reps);
+    if (reps <= 0) return 0;
+    const st = get();
+    const quest: Quest = {
+      id: `squat-${st.day}-${st.quests.length}`, title: `Squat session · ${reps} reps`, path: "body",
+      durationMin: Math.max(1, Math.round(reps / 10)), xp: r.xp, statGain: r.statGain, scheduledAt: "21:30", status: "todo",
+    };
+    set({ quests: [...st.quests, quest] });
+    get().completeQuest(quest.id);
+    return r.xp;
+  },
   completeQuest: (id) => {
     const quest = get().quests.find((q) => q.id === id);
     if (!quest || quest.status === "done") return;
@@ -234,3 +248,6 @@ export const useGame = create<GameState>((set, get) => ({
   },
   clearNewUnlocks: () => set({ newUnlocks: [] }),
 }));
+
+/** Squat session reward: 5 XP per counted rep, +1 VIT per 3 reps (rounded up). */
+export const squatReward = (reps: number) => ({ xp: Math.max(0, reps) * 5, statGain: Math.ceil(Math.max(0, reps) / 3) });

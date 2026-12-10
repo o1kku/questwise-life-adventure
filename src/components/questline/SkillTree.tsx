@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { Dumbbell } from "lucide-react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { Check, Lock, Play, Sparkles } from "lucide-react";
@@ -34,6 +36,15 @@ export function SkillTree({ path }: { path: PathId }) {
 
   return (
     <div>
+      {path === "body" && (
+        <Link to="/train/squat" className="hud mb-4 flex items-center gap-3 border-body/50 p-3 transition hover:brightness-125">
+          <span className="grid size-10 shrink-0 place-items-center rounded-sm bg-body/20 text-body"><Dumbbell className="size-5" /></span>
+          <span className="min-w-0">
+            <span className="block font-display text-sm font-bold uppercase tracking-widest text-body">Strength · Squat training</span>
+            <span className="block text-sm text-muted-foreground">Camera counts your reps live. 5 XP per rep, +1 VIT per 3 reps.</span>
+          </span>
+        </Link>
+      )}
       <section className={`relative overflow-hidden hud ${s.border}`} style={{ height }}>
         <div className="absolute inset-x-0 top-3 grid" style={{ gridTemplateColumns: `repeat(${branches.length}, minmax(0, 1fr))` }}>
           {branches.map((b) => (

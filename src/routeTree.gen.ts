@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as InsightsRouteImport } from './routes/insights'
 import { Route as PathsRouteImport } from './routes/paths'
+import { Route as TrainSquatRouteImport } from './routes/train.squat'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,18 +35,25 @@ const PathsRoute = PathsRouteImport.update({
   path: '/paths',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TrainSquatRoute = TrainSquatRouteImport.update({
+  id: '/train/squat',
+  path: '/train/squat',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/calendar': typeof CalendarRoute
   '/insights': typeof InsightsRoute
   '/paths': typeof PathsRoute
+  '/train/squat': typeof TrainSquatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/calendar': typeof CalendarRoute
   '/insights': typeof InsightsRoute
   '/paths': typeof PathsRoute
+  '/train/squat': typeof TrainSquatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,14 @@ export interface FileRoutesById {
   '/calendar': typeof CalendarRoute
   '/insights': typeof InsightsRoute
   '/paths': typeof PathsRoute
+  '/train/squat': typeof TrainSquatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/calendar' | '/insights' | '/paths'
+  fullPaths: '/' | '/calendar' | '/insights' | '/paths' | '/train/squat'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/calendar' | '/insights' | '/paths'
-  id: '__root__' | '/' | '/calendar' | '/insights' | '/paths'
+  to: '/' | '/calendar' | '/insights' | '/paths' | '/train/squat'
+  id: '__root__' | '/' | '/calendar' | '/insights' | '/paths' | '/train/squat'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +76,7 @@ export interface RootRouteChildren {
   CalendarRoute: typeof CalendarRoute
   InsightsRoute: typeof InsightsRoute
   PathsRoute: typeof PathsRoute
+  TrainSquatRoute: typeof TrainSquatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +109,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PathsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/train/squat': {
+      id: '/train/squat'
+      path: '/train/squat'
+      fullPath: '/train/squat'
+      preLoaderRoute: typeof TrainSquatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +124,7 @@ const rootRouteChildren: RootRouteChildren = {
   CalendarRoute: CalendarRoute,
   InsightsRoute: InsightsRoute,
   PathsRoute: PathsRoute,
+  TrainSquatRoute: TrainSquatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

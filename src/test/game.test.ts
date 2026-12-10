@@ -83,3 +83,11 @@ describe("game rules", () => {
     expect(useGame.getState().completedNodes).toContain("py-data");
   });
 });
+
+import { squatReward } from "@/store/game";
+describe("squat session reward", () => {
+  it("gives 5 XP per rep and 1 VIT per 3 reps rounded up", () => {
+    expect(squatReward(10)).toEqual({ xp: 50, statGain: 4 });
+    expect(squatReward(0)).toEqual({ xp: 0, statGain: 0 });
+  });
+});
