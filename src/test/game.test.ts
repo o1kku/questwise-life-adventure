@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { useGame, xpToNext, unlockedFor, minStat, generateQuests } from "@/store/game";
+import { useGame, xpToNext, unlockedFor, minStat, generateQuests, planWeek } from "@/store/game";
+import { weekEvents, initialWeekQuests } from "@/data/mock";
 import { mockUser, mockQuests } from "@/data/mock";
 
 describe("game rules", () => {
@@ -53,5 +54,17 @@ describe("game rules", () => {
     useGame.getState().reset();
     expect(useGame.getState().user).toEqual(mockUser);
     expect(useGame.getState().day).toBe(1);
+  });
+  it("AI plan adds 9 quests, most from the lowest-stat path, without overlaps", () => {
+    const stats = { INT: 70, VIT: 60, WIS: 20, NRG: 50 };
+    const { quests, message } = planWeek(stats, weekEvents, initialWeekQuests);
+    expect(quests).toHaveLength(9);
+    expect(quests.filter((q) => q.path === "mind")).toHaveLength(3);
+    expect(message).toContain("WIS is lowest");
+    const all = [...weekEvents, ...initialWeekQuests, ...quests];
+    for (const a of quests) for (const b of all) {
+      if (a === b || a.day !== b.day) continue;
+      expect(a.startMin < b.startMin + b.durationMin && b.startMin < a.startMin + a.durationMin).toBe(false);
+    }
   });
 });

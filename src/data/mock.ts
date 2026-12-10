@@ -116,3 +116,91 @@ export const QUEST_POOL: Record<PathId, { title: string; durationMin: number }[]
 export const NEW_DAY_SLOTS = ["08:30", "10:00", "12:30", "15:00", "18:30"];
 export const SIM_START_MIN = 8 * 60;
 export const SIM_END_MIN = 22 * 60;
+
+// ---------- Calendar ----------
+export const WEEK_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const CAL_START_MIN = 7 * 60;
+export const CAL_END_MIN = 22 * 60;
+export const CAL_SLOT_MIN = 30;
+
+export interface CalEvent {
+  id: string;
+  day: number; // 0 = Mon
+  startMin: number;
+  durationMin: number;
+  title: string;
+  kind: "lecture" | "work" | "gym" | "social";
+}
+
+export interface CalQuest {
+  id: string;
+  day: number;
+  startMin: number;
+  durationMin: number;
+  title: string;
+  path: PathId;
+  byAi: boolean;
+}
+
+const h = (t: string) => {
+  const [hh, mm] = t.split(":").map(Number);
+  return (hh ?? 0) * 60 + (mm ?? 0);
+};
+
+export const weekEvents: CalEvent[] = [
+  { id: "e1", day: 0, startMin: h("09:00"), durationMin: 120, title: "Biology lecture", kind: "lecture" },
+  { id: "e2", day: 0, startMin: h("14:00"), durationMin: 180, title: "Part-time work", kind: "work" },
+  { id: "e3", day: 1, startMin: h("10:00"), durationMin: 90, title: "Psychology lecture", kind: "lecture" },
+  { id: "e4", day: 1, startMin: h("18:00"), durationMin: 60, title: "Gym class", kind: "gym" },
+  { id: "e5", day: 2, startMin: h("08:00"), durationMin: 240, title: "Part-time work", kind: "work" },
+  { id: "e6", day: 2, startMin: h("19:00"), durationMin: 120, title: "Dinner with friends", kind: "social" },
+  { id: "e7", day: 3, startMin: h("09:00"), durationMin: 120, title: "Coding lab", kind: "lecture" },
+  { id: "e8", day: 3, startMin: h("13:00"), durationMin: 90, title: "Biology seminar", kind: "lecture" },
+  { id: "e9", day: 4, startMin: h("10:00"), durationMin: 180, title: "Part-time work", kind: "work" },
+  { id: "e10", day: 4, startMin: h("20:00"), durationMin: 120, title: "Movie night", kind: "social" },
+  { id: "e11", day: 5, startMin: h("11:00"), durationMin: 90, title: "Gym: legs day", kind: "gym" },
+  { id: "e12", day: 5, startMin: h("15:00"), durationMin: 180, title: "Board game café", kind: "social" },
+  { id: "e13", day: 6, startMin: h("12:00"), durationMin: 120, title: "Family lunch", kind: "social" },
+];
+
+export const initialWeekQuests: CalQuest[] = [
+  { id: "wq1", day: 0, startMin: h("07:30"), durationMin: 30, title: "Morning stretch", path: "body", byAi: false },
+  { id: "wq2", day: 1, startMin: h("13:00"), durationMin: 60, title: "Python practice", path: "learning", byAi: false },
+  { id: "wq3", day: 3, startMin: h("17:00"), durationMin: 30, title: "Meal prep", path: "nutrition", byAi: false },
+];
+
+/** What the AI plans per path; durations are multiples of 30 min. */
+export const PLAN_TEMPLATES: Record<PathId, { title: string; durationMin: number; plural: string }> = {
+  learning: { title: "Study sprint", durationMin: 60, plural: "study sprints" },
+  body: { title: "Workout", durationMin: 30, plural: "workouts" },
+  mind: { title: "Mindfulness", durationMin: 30, plural: "mindfulness sessions" },
+  nutrition: { title: "Healthy meal prep", durationMin: 30, plural: "healthy meal preps" },
+};
+
+export const PREFERRED_TIMES = ["07:30", "12:30", "17:00", "19:30", "08:00", "16:00", "21:00"].map(h);
+
+// ---------- Insights (last 14 days) ----------
+export interface DayMetrics {
+  date: string;
+  sleep: number;
+  steps: number;
+  focus: number;
+  Coding: number;
+  Biology: number;
+  Psychology: number;
+}
+
+export const insights14: DayMetrics[] = Array.from({ length: 14 }, (_, i) => {
+  const d = new Date(2026, 10, 27 + i);
+  const w = d.getDay();
+  const weekend = w === 0 || w === 6;
+  return {
+    date: `${d.getDate()}/${d.getMonth() + 1}`,
+    sleep: Math.round((6.4 + ((i * 7) % 5) * 0.4 + (weekend ? 0.8 : 0)) * 10) / 10,
+    steps: 5200 + ((i * 1733) % 5200) + (weekend ? 2500 : 0),
+    focus: weekend ? 40 + ((i * 13) % 30) : 90 + ((i * 37) % 90),
+    Coding: weekend ? 0.5 : 1 + ((i * 3) % 4) * 0.5,
+    Biology: weekend ? 0.5 : 0.5 + ((i * 5) % 3) * 0.5,
+    Psychology: weekend ? 0 : ((i * 2) % 3) * 0.5 + 0.5,
+  };
+});

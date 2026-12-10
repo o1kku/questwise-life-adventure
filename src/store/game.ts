@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import {
+  CAL_END_MIN, CAL_SLOT_MIN, initialWeekQuests, PLAN_TEMPLATES, PREFERRED_TIMES, weekEvents,
+  type CalEvent, type CalQuest,
   ITEMS, mockQuests, mockUser, NEW_DAY_SLOTS, PATHS, QUEST_POOL, SLOTS,
   type Item, type PathId, type Quest, type Slot, type StatId, type User,
 } from "@/data/mock";
@@ -71,7 +73,44 @@ export const summarize = (day: number, before: { user: User; unlocked: string[] 
   itemsUnlocked: ITEMS.filter((i) => after.unlocked.includes(i.id) && !before.unlocked.includes(i.id)),
 });
 
+const overlaps = (a: { day: number; startMin: number; durationMin: number }, day: number, start: number, dur: number) =>
+  a.day === day && start < a.startMin + a.durationMin && a.startMin < start + dur;
+
+/**
+ * AI week planner: 9 quests, 3 from the lowest-stat path and 2 from each other,
+ * placed into free slots spread across the week.
+ */
+export const planWeek = (stats: User["stats"], events: CalEvent[], existing: CalQuest[]) => {
+  const lowest = (Object.keys(stats) as StatId[]).reduce((a, b) => (stats[b] < stats[a] ? b : a));
+  const lowPath = (Object.keys(PATHS) as PathId[]).find((p) => PATHS[p].stat === lowest)!;
+  const others = (Object.keys(PATHS) as PathId[]).filter((p) => p !== lowPath);
+  const order: PathId[] = [lowPath, ...others, lowPath, ...others, lowPath];
+  const busy: { day: number; startMin: number; durationMin: number }[] = [...events, ...existing];
+  const placed: CalQuest[] = [];
+  const free = (day: number, start: number, dur: number) =>
+    start + dur <= CAL_END_MIN && !busy.some((b) => overlaps(b, day, start, dur));
+  order.forEach((path, i) => {
+    const t = PLAN_TEMPLATES[path];
+    for (let k = 0; k < 7; k++) {
+      const day = (i * 3 + k) % 7; // spread across days
+      const start = PREFERRED_TIMES.find((m) => free(day, m, t.durationMin))
+        ?? Array.from({ length: 30 }, (_, j) => 7 * 60 + j * CAL_SLOT_MIN).find((m) => free(day, m, t.durationMin));
+      if (start !== undefined) {
+        const q: CalQuest = { id: `ai${i}`, day, startMin: start, durationMin: t.durationMin, title: t.title, path, byAi: true };
+        placed.push(q);
+        busy.push(q);
+        return;
+      }
+    }
+  });
+  const count = placed.filter((q) => q.path === lowPath).length;
+  const message = `Your ${lowest} is lowest (${stats[lowest]}), so I added ${count} ${PLAN_TEMPLATES[lowPath].plural}. I also slotted ${placed.length - count} more quests across your other paths into free gaps around lectures and work.`;
+  return { quests: placed, message, lowPath };
+};
+
 const initialState = () => ({
+  weekQuests: initialWeekQuests,
+  planMessage: null as string | null,
   user: mockUser,
   quests: mockQuests,
   levelUpTo: null,
@@ -83,6 +122,9 @@ const initialState = () => ({
 });
 
 interface GameState {
+  weekQuests: CalQuest[];
+  planMessage: string | null;
+  applyWeekPlan: () => void;
   day: number;
   daySummary: DaySummary | null;
   /** Finish the day: summarize vs. the snapshot and load tomorrow's quests. */
@@ -108,6 +150,11 @@ export const useGame = create<GameState>((set, get) => ({
     set({ daySummary: summarize(day, before, { user, unlocked }), day: day + 1, quests: generateQuests(day + 1) });
   },
   dismissSummary: () => set({ daySummary: null }),
+  applyWeekPlan: () => {
+    const kept = get().weekQuests.filter((q) => !q.byAi);
+    const plan = planWeek(get().user.stats, weekEvents, kept);
+    set({ weekQuests: [...kept, ...plan.quests], planMessage: plan.message });
+  },
   reset: () => set(initialState()),
   completeQuest: (id) => {
     const quest = get().quests.find((q) => q.id === id);
