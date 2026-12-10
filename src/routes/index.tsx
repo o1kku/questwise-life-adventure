@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { ClientOnly } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { getHubMessage } from "@/lib/companion.functions";
@@ -15,6 +16,7 @@ import { LevelUpModal } from "@/components/questline/LevelUpModal";
 import { pathStyles } from "@/components/questline/pathStyles";
 import { SkillTree } from "@/components/questline/SkillTree";
 
+const Avatar3D = lazy(() => import("@/components/questline/Avatar3D"));
 const PATH_IDS = Object.keys(PATHS) as PathId[];
 
 export const Route = createFileRoute("/")({
@@ -252,10 +254,20 @@ function Hub() {
               <p className="font-mono text-[11px] uppercase tracking-[0.35em] text-muted-foreground">{user.title}</p>
               <h1 className="text-3xl font-bold text-glow text-primary">{user.name.toUpperCase()}</h1>
               <div className="relative mt-2 w-full" style={{ backgroundImage: "var(--gradient-hero)" }}>
-                <Avatar level={user.level} equipped={equipped} balance={balance} />
+                <div className="relative mx-auto max-w-md">
+                  <ClientOnly fallback={<Avatar level={user.level} equipped={equipped} balance={balance} />}>
+                    <Suspense fallback={<Avatar level={user.level} equipped={equipped} balance={balance} />}>
+                      <Avatar3D equipped={equipped} balance={balance} />
+                    </Suspense>
+                  </ClientOnly>
+                  <div className="hud pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 px-4 py-1 text-center font-display text-primary">
+                    <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">Level </span>
+                    <span className="text-lg font-bold text-glow">{user.level}</span>
+                  </div>
+                </div>
               </div>
               <p className="mt-1 text-center font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                Core sync {balance}%{nextDecor ? ` · next satellite at ${nextDecor.min}` : " · all satellites online"}
+                Core sync {balance}%{nextDecor ? ` · next satellite at ${nextDecor.min}` : " · all satellites online"} · drag to rotate
               </p>
               <div className="mt-4 w-full max-w-md">
                 <div className="mb-1 flex justify-between font-mono text-xs">
