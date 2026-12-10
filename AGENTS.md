@@ -35,4 +35,4 @@ use the editor.
 - canvas-confetti is imported dynamically inside effects (browser-only).
 - AI companion text comes from server functions in src/lib/companion.functions.ts (Lovable AI Gateway, streamed); the UI waits at most 5 s via withFallback (src/lib/with-timeout.ts) and shows the hardcoded mock message otherwise. The gateway call itself is never aborted.
 - Skill tree UI lives in src/components/questline/SkillTree.tsx, shared by /paths and the Hub's slide-in questline panel.
-- The Hub avatar is a react-three-fiber scene (Avatar3D.tsx), lazy-loaded behind ClientOnly with the SVG Avatar as fallback; its palette is hex because three.js can't parse oklch tokens.
+- The Hub avatar is a react-three-fiber particle cloud (Avatar3D.tsx) sampled from angular box parts, lazy-loaded behind ClientOnly with the SVG Avatar as fallback; palette is hex because three.js can't parse oklch tokens.

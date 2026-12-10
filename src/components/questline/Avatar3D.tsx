@@ -1,95 +1,169 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
-import type { Group, Mesh } from "three";
+import * as THREE from "three";
+import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
 import { ROOM_TIERS, type Slot } from "@/data/mock";
 
-// three.js materials can't read CSS oklch tokens, so the 3D palette mirrors them here.
+// three.js can't read CSS oklch tokens, so the 3D palette mirrors them here.
 const C = {
-  cyan: "#3fe0ff", suit: "#13233a", learning: "#a066ff", body: "#ff8a3d",
-  mind: "#3fe0c8", nutrition: "#4ade80", xp: "#7ee8ff", dim: "#3a4a60",
+  cyan: "#3fe0ff", plate: "#8fdcff", dark: "#2a6fa0", learning: "#a066ff", body: "#ff8a3d",
+  mind: "#3fe0c8", nutrition: "#4ade80", xp: "#d6f6ff", dim: "#3a4a60",
 };
 
 interface Props { equipped: Record<Slot, string | null>; balance: number }
+interface Part { g: THREE.BufferGeometry; color: string; pos: [number, number, number]; rot?: [number, number, number] }
 
-function Glow({ color, intensity = 1.6 }: { color: string; intensity?: number }) {
-  return <meshStandardMaterial color={color} emissive={color} emissiveIntensity={intensity} toneMapped={false} />;
-}
-function Suit({ color = C.suit }: { color?: string }) {
-  return <meshStandardMaterial color={color} metalness={0.6} roughness={0.35} emissive={C.cyan} emissiveIntensity={0.08} />;
-}
+const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const cyl = (rt: number, rb: number, h: number, seg = 6) => new THREE.CylinderGeometry(rt, rb, h, seg);
 
-function Hero({ has }: { has: (id: string) => boolean }) {
-  const ref = useRef<Group>(null);
-  const core = useRef<Mesh>(null);
-  const aura = useRef<Mesh>(null);
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
-    if (ref.current) ref.current.position.y = Math.sin(t * 1.4) * 0.08;
-    if (core.current) core.current.scale.setScalar(1 + Math.sin(t * 4) * 0.15);
-    if (aura.current) aura.current.scale.set(1, 1.5, 1).multiplyScalar(1 + Math.sin(t * 2) * 0.04);
-  });
+/** Angular armored hero built from boxes and low-poly prisms; particles are sampled from these surfaces. */
+function buildParts(has: (id: string) => boolean): Part[] {
   const hoodie = has("hoodie");
-  const torso = hoodie ? C.learning : C.suit;
+  const suit = hoodie ? C.learning : C.dark;
+  const p: Part[] = [
+    // helmet
+    { g: box(0.42, 0.4, 0.42), color: C.plate, pos: [0, 0.92, 0] },
+    { g: box(0.34, 0.12, 0.36), color: C.plate, pos: [0, 0.7, 0.02] }, // jaw
+    { g: box(0.36, 0.09, 0.06), color: has("glasses") ? C.learning : C.cyan, pos: [0, 0.93, 0.22] }, // visor
+    { g: box(0.06, 0.18, 0.2), color: C.cyan, pos: [0.24, 0.9, 0] },
+    { g: box(0.06, 0.18, 0.2), color: C.cyan, pos: [-0.24, 0.9, 0] },
+    { g: cyl(0.08, 0.1, 0.12), color: C.dark, pos: [0, 0.6, 0] }, // neck
+    // torso
+    { g: cyl(0.36, 0.26, 0.5, 6), color: suit, pos: [0, 0.3, 0] },
+    { g: box(0.44, 0.26, 0.1), color: C.plate, pos: [0, 0.38, 0.2], rot: [-0.15, 0, 0] }, // chest plate
+    { g: box(0.12, 0.12, 0.05), color: C.cyan, pos: [0, 0.3, 0.27] }, // core
+    { g: box(0.3, 0.07, 0.24), color: C.dark, pos: [0, 0.0, 0.0] },
+    { g: box(0.3, 0.07, 0.24), color: C.dark, pos: [0, -0.09, 0.0] },
+    { g: box(0.42, 0.08, 0.3), color: C.cyan, pos: [0, -0.2, 0] }, // belt
+    { g: box(0.36, 0.34, 0.14), color: C.dark, pos: [0, 0.32, -0.24] }, // backpack
+    // pelvis + legs
+    { g: box(0.36, 0.14, 0.26), color: suit, pos: [0, -0.3, 0] },
+  ];
+  for (const s of [-1, 1]) {
+    p.push(
+      { g: box(0.24, 0.12, 0.3), color: C.plate, pos: [s * 0.42, 0.52, 0], rot: [0, 0, s * -0.35] }, // shoulder pad
+      { g: box(0.13, 0.32, 0.14), color: suit, pos: [s * 0.46, 0.28, 0], rot: [0, 0, s * 0.12] },
+      { g: box(0.15, 0.3, 0.16), color: C.plate, pos: [s * 0.5, -0.05, 0.03], rot: [0, 0, s * 0.08] }, // forearm
+      { g: box(0.13, 0.12, 0.13), color: C.cyan, pos: [s * 0.52, -0.26, 0.04] }, // glove
+      { g: box(0.17, 0.4, 0.2), color: suit, pos: [s * 0.13, -0.58, 0] }, // thigh
+      { g: box(0.16, 0.1, 0.06), color: C.plate, pos: [s * 0.13, -0.82, 0.1] }, // knee
+      { g: box(0.15, 0.38, 0.17), color: C.plate, pos: [s * 0.13, -1.02, 0] }, // shin
+      { g: box(0.18, 0.1, 0.3), color: has("sneakers") ? C.body : C.dark, pos: [s * 0.13, -1.25, 0.05] }, // boot
+    );
+  }
+  if (has("headband")) p.push({ g: box(0.46, 0.06, 0.46), color: C.body, pos: [0, 1.04, 0] });
+  if (has("glasses")) p.push({ g: box(0.02, 0.26, 0.02), color: C.learning, pos: [-0.27, 1.12, 0], rot: [0, 0, 0.4] });
+  if (has("leaf")) p.push({ g: box(0.08, 0.12, 0.03), color: C.nutrition, pos: [0.16, 0.46, 0.27], rot: [0, 0, 0.6] });
+  if (has("laptop")) {
+    p.push({ g: box(0.5, 0.32, 0.02), color: C.learning, pos: [0.66, -0.12, 0.3], rot: [-0.4, -0.5, 0] });
+    p.push({ g: box(0.5, 0.02, 0.28), color: C.plate, pos: [0.62, -0.3, 0.38], rot: [0, -0.5, 0] });
+  } else {
+    p.push({ g: cyl(0.02, 0.02, 1.4, 5), color: C.cyan, pos: [0.56, 0.1, 0.12] });
+    p.push({ g: new THREE.OctahedronGeometry(0.09), color: C.xp, pos: [0.56, 0.86, 0.12] });
+  }
+  if (has("hoodie")) p.push({ g: box(0.46, 0.2, 0.3), color: C.learning, pos: [0, 0.66, -0.2], rot: [0.4, 0, 0] }); // hood
+  return p;
+}
+
+const COUNT = 7000;
+
+function ParticleHero({ has, aura, hover }: { has: (id: string) => boolean; aura: boolean; hover: { current: boolean } }) {
+  const key = ["hoodie", "glasses", "headband", "sneakers", "laptop", "leaf"].map((i) => (has(i) ? 1 : 0)).join("");
+  const data = useMemo(() => {
+    const parts = buildParts(has);
+    const areas = parts.map((pt) => {
+      pt.g.computeBoundingBox();
+      const s = new THREE.Vector3(); pt.g.boundingBox?.getSize(s);
+      return 2 * (s.x * s.y + s.y * s.z + s.x * s.z) + 0.02;
+    });
+    const total = areas.reduce((a, b) => a + b, 0);
+    const home = new Float32Array(COUNT * 3), col = new Float32Array(COUNT * 3);
+    const v = new THREE.Vector3(), c = new THREE.Color(), m = new THREE.Matrix4(), q = new THREE.Quaternion();
+    let i = 0;
+    parts.forEach((pt, k) => {
+      const n = k === parts.length - 1 ? COUNT - i : Math.round((COUNT * (areas[k] ?? 0)) / total);
+      const sampler = new MeshSurfaceSampler(new THREE.Mesh(pt.g)).build();
+      q.setFromEuler(new THREE.Euler(...(pt.rot ?? [0, 0, 0])));
+      m.compose(new THREE.Vector3(...pt.pos), q, new THREE.Vector3(1, 1, 1));
+      c.set(pt.color);
+      for (let j = 0; j < n && i < COUNT; j++, i++) {
+        sampler.sample(v); v.applyMatrix4(m);
+        home.set([v.x, v.y, v.z], i * 3);
+        const b = 0.75 + Math.random() * 0.5;
+        col.set([c.r * b, c.g * b, c.b * b], i * 3);
+      }
+    });
+    if (aura) for (let j = 0; j < 900 && j < COUNT; j++) { // swap some particles into a teal aura shell
+      const idx = Math.floor(Math.random() * COUNT);
+      v.randomDirection().multiply(new THREE.Vector3(0.95, 1.45, 0.95)); v.y += 0.05;
+      home.set([v.x, v.y, v.z], idx * 3); c.set(C.mind); col.set([c.r, c.g, c.b], idx * 3);
+    }
+    return { home, col };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, aura]);
+
+  const pos = useMemo(() => new Float32Array(data.home), [data]);
+  const vel = useMemo(() => new Float32Array(COUNT * 3), [data]);
+  const geo = useRef<THREE.BufferGeometry>(null);
+  const group = useRef<THREE.Group>(null);
+  const local = useMemo(() => new THREE.Ray(), []);
+  const inv = useMemo(() => new THREE.Matrix4(), []);
+  const p = useMemo(() => new THREE.Vector3(), []);
+  const closest = useMemo(() => new THREE.Vector3(), []);
+
+  useFrame((state, dt) => {
+    const t = state.clock.getElapsedTime();
+    const g = group.current;
+    if (g) { g.position.y = Math.sin(t * 1.3) * 0.07; g.rotation.y = Math.sin(t * 0.35) * 0.35; g.updateMatrixWorld(); }
+    const hovering = hover.current;
+    if (hovering && g) {
+      state.raycaster.setFromCamera(state.pointer, state.camera);
+      inv.copy(g.matrixWorld).invert();
+      local.copy(state.raycaster.ray).applyMatrix4(inv);
+    }
+    const step = Math.min(dt * 60, 2);
+    for (let i = 0; i < COUNT; i++) {
+      const o = i * 3;
+      const x = pos[o] ?? 0, y = pos[o + 1] ?? 0, z = pos[o + 2] ?? 0;
+      let vx = vel[o] ?? 0, vy = vel[o + 1] ?? 0, vz = vel[o + 2] ?? 0;
+      if (hovering) {
+        p.set(x, y, z);
+        local.closestPointToPoint(p, closest);
+        const d2 = p.distanceToSquared(closest);
+        if (d2 < 0.09) {
+          const f = (0.09 - d2) * 0.6 / Math.sqrt(d2 + 1e-4);
+          vx += (x - closest.x) * f + (Math.random() - 0.5) * 0.04;
+          vy += (y - closest.y) * f + (Math.random() - 0.5) * 0.04;
+          vz += (z - closest.z) * f + (Math.random() - 0.5) * 0.04;
+        }
+      }
+      // slow spring home
+      vx += ((data.home[o] ?? 0) - x) * 0.012 * step;
+      vy += ((data.home[o + 1] ?? 0) - y) * 0.012 * step;
+      vz += ((data.home[o + 2] ?? 0) - z) * 0.012 * step;
+      vx *= 0.9; vy *= 0.9; vz *= 0.9;
+      vel[o] = vx; vel[o + 1] = vy; vel[o + 2] = vz;
+      pos[o] = x + vx * step; pos[o + 1] = y + vy * step; pos[o + 2] = z + vz * step;
+    }
+    const attr = geo.current?.getAttribute("position");
+    if (attr) attr.needsUpdate = true;
+  });
+
   return (
-    <group ref={ref}>
-      {has("aura") && (
-        <mesh ref={aura} position={[0, 0.2, 0]}>
-          <sphereGeometry args={[1.05, 32, 32]} />
-          <meshBasicMaterial color={C.mind} transparent opacity={0.16} depthWrite={false} />
-        </mesh>
-      )}
-      {/* legs */}
-      {[-0.17, 0.17].map((x) => (
-        <group key={x}>
-          <mesh position={[x, -0.75, 0]}><capsuleGeometry args={[0.11, 0.55, 6, 12]} /><Suit /></mesh>
-          {has("sneakers") && (
-            <mesh position={[x, -1.12, 0.06]}><boxGeometry args={[0.22, 0.12, 0.36]} /><meshStandardMaterial color={C.body} emissive={C.body} emissiveIntensity={0.4} /></mesh>
-          )}
-        </group>
-      ))}
-      {/* torso */}
-      <mesh position={[0, 0.05, 0]}><capsuleGeometry args={[hoodie ? 0.36 : 0.32, 0.5, 8, 16]} /><Suit color={torso} /></mesh>
-      <mesh ref={core} position={[0, 0.12, hoodie ? 0.36 : 0.32]}><sphereGeometry args={[0.07, 16, 16]} /><Glow color={C.cyan} intensity={3} /></mesh>
-      {has("leaf") && (
-        <mesh position={[0.2, 0.32, hoodie ? 0.33 : 0.29]} rotation={[0, 0, 0.6]} scale={[0.6, 1, 0.3]}>
-          <sphereGeometry args={[0.07, 12, 12]} /><Glow color={C.nutrition} />
-        </mesh>
-      )}
-      {/* arms */}
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * 0.48, 0.05, 0]} rotation={[0, 0, s * 0.18]}>
-          <capsuleGeometry args={[0.09, 0.55, 6, 12]} /><Suit color={torso} />
-        </mesh>
-      ))}
-      {/* hand slot */}
-      {has("laptop") ? (
-        <group position={[0.62, -0.25, 0.3]} rotation={[-0.5, -0.4, 0]}>
-          <mesh><boxGeometry args={[0.5, 0.32, 0.02]} /><Glow color={C.learning} intensity={1.2} /></mesh>
-          <mesh position={[0, -0.17, 0.12]} rotation={[Math.PI / 2, 0, 0]}><boxGeometry args={[0.5, 0.25, 0.02]} /><Suit /></mesh>
-        </group>
-      ) : (
-        <group position={[0.62, 0.1, 0.1]}>
-          <mesh><cylinderGeometry args={[0.02, 0.02, 1.3, 8]} /><Glow color={C.cyan} intensity={0.8} /></mesh>
-          <mesh position={[0, 0.72, 0]}><sphereGeometry args={[0.08, 16, 16]} /><Glow color={C.cyan} intensity={3} /></mesh>
-        </group>
-      )}
-      {/* head */}
-      <mesh position={[0, 0.62, 0]}><cylinderGeometry args={[0.07, 0.07, 0.15, 12]} /><Suit /></mesh>
-      <mesh position={[0, 0.88, 0]}><sphereGeometry args={[0.27, 32, 32]} /><Suit /></mesh>
-      <mesh position={[0, 0.9, 0.2]}><boxGeometry args={[0.38, 0.1, 0.14]} /><Glow color={has("glasses") ? C.learning : C.cyan} intensity={2.4} /></mesh>
-      {has("glasses") && (
-        <mesh position={[-0.3, 1.08, 0]} rotation={[0, 0, 0.5]}><cylinderGeometry args={[0.012, 0.012, 0.3, 6]} /><Glow color={C.learning} /></mesh>
-      )}
-      {has("headband") && (
-        <mesh position={[0, 1.0, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.27, 0.035, 8, 32]} /><meshStandardMaterial color={C.body} emissive={C.body} emissiveIntensity={0.5} /></mesh>
-      )}
+    <group ref={group}>
+      <points>
+        <bufferGeometry ref={geo} key={key + String(aura)}>
+          <bufferAttribute attach="attributes-position" args={[pos, 3]} />
+          <bufferAttribute attach="attributes-color" args={[data.col, 3]} />
+        </bufferGeometry>
+        <pointsMaterial size={0.022} vertexColors transparent opacity={0.95} depthWrite={false} blending={THREE.AdditiveBlending} sizeAttenuation />
+      </points>
     </group>
   );
 }
 
 function Satellites({ lit }: { lit: number }) {
-  const ref = useRef<Group>(null);
+  const ref = useRef<THREE.Group>(null);
   useFrame((_, d) => { if (ref.current) ref.current.rotation.y += d * 0.4; });
   return (
     <group ref={ref} position={[0, 0.1, 0]}>
@@ -98,11 +172,24 @@ function Satellites({ lit }: { lit: number }) {
         const on = i < lit;
         return (
           <mesh key={t.id} position={[Math.cos(a) * 1.5, Math.sin(a * 2) * 0.15, Math.sin(a) * 1.5]}>
-            <sphereGeometry args={[on ? 0.06 : 0.035, 12, 12]} />
-            {on ? <Glow color={C.xp} intensity={3} /> : <meshStandardMaterial color={C.dim} />}
+            <octahedronGeometry args={[on ? 0.06 : 0.035]} />
+            <meshBasicMaterial color={on ? C.xp : C.dim} toneMapped={false} />
           </mesh>
         );
       })}
+    </group>
+  );
+}
+
+function Platform({ balance }: { balance: number }) {
+  return (
+    <group position={[0, -1.42, 0]}>
+      <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.75, 0.012, 6, 64]} /><meshBasicMaterial color={C.cyan} toneMapped={false} /></mesh>
+      <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[1.0, 0.006, 6, 64]} /><meshBasicMaterial color={C.cyan} transparent opacity={0.5} /></mesh>
+      <mesh position={[0, 1, 0]}>
+        <cylinderGeometry args={[0.75, 0.75, 2, 32, 1, true]} />
+        <meshBasicMaterial color={C.cyan} transparent opacity={0.02 + balance / 2500} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
     </group>
   );
 }
@@ -111,24 +198,14 @@ export default function Avatar3D({ equipped, balance }: Props) {
   const ids = Object.values(equipped);
   const has = (id: string) => ids.includes(id);
   const lit = ROOM_TIERS.filter((t) => balance >= t.min).length;
+  const hover = useRef(false);
   return (
-    <div className="aspect-square w-full max-w-md cursor-grab active:cursor-grabbing" role="img"
-      aria-label="Your hero as a 3D hologram. Drag to rotate.">
-      <Canvas camera={{ position: [0, 0.3, 5.2], fov: 40 }} dpr={[1, 2]} gl={{ alpha: true, antialias: true }}>
-        <ambientLight intensity={0.5} />
-        <pointLight position={[2, 3, 3]} intensity={30} color={C.cyan} />
-        <pointLight position={[-3, 1, -2]} intensity={20} color={C.learning} />
-        <Hero has={has} />
+    <div className="aspect-square w-full max-w-md" role="img" aria-label="Your hero as a floating cloud of particles. Hover to scatter them."
+      onPointerEnter={() => { hover.current = true; }} onPointerLeave={() => { hover.current = false; }}>
+      <Canvas camera={{ position: [0, 0.1, 5], fov: 40 }} dpr={[1, 2]} gl={{ alpha: true, antialias: true }}>
+        <ParticleHero has={has} aura={has("aura")} hover={hover} />
         <Satellites lit={lit} />
-        {/* projector platform */}
-        <mesh position={[0, -1.35, 0]}><cylinderGeometry args={[0.7, 0.8, 0.08, 48]} /><Suit /></mesh>
-        <mesh position={[0, -1.3, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.75, 0.015, 8, 64]} /><Glow color={C.cyan} intensity={2.5} /></mesh>
-        <mesh position={[0, -0.4, 0]}>
-          <cylinderGeometry args={[0.75, 0.7, 1.8, 32, 1, true]} />
-          <meshBasicMaterial color={C.cyan} transparent opacity={0.03 + balance / 2000} depthWrite={false} side={2} />
-        </mesh>
-        <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={0.8}
-          minPolarAngle={Math.PI / 4} maxPolarAngle={Math.PI / 1.7} target={[0, -0.1, 0]} />
+        <Platform balance={balance} />
       </Canvas>
     </div>
   );

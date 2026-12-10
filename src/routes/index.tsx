@@ -267,7 +267,7 @@ function Hub() {
                 </div>
               </div>
               <p className="mt-1 text-center font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                Core sync {balance}%{nextDecor ? ` · next satellite at ${nextDecor.min}` : " · all satellites online"} · drag to rotate
+                Core sync {balance}%{nextDecor ? ` · next satellite at ${nextDecor.min}` : " · all satellites online"} · hover to scatter
               </p>
               <div className="mt-4 w-full max-w-md">
                 <div className="mb-1 flex justify-between font-mono text-xs">
