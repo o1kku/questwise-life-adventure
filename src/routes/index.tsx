@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useServerFn } from "@tanstack/react-start";
+import { getHubMessage } from "@/lib/companion.functions";
+import { withFallback } from "@/lib/with-timeout";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Clock, Play, RotateCcw, Sparkles, X } from "lucide-react";
-import { companion, PATHS, STAT_PATH, type StatId } from "@/data/mock";
+import { companion, PATHS, WEEK_DAYS, weekEvents, STAT_PATH, type StatId } from "@/data/mock";
 import { minStat, useGame, xpToNext } from "@/store/game";
 import { Inventory } from "@/components/questline/Inventory";
 import { ROOM_TIERS, SIM_END_MIN, SIM_START_MIN, type User } from "@/data/mock";
@@ -29,6 +32,32 @@ interface Floater { id: string; xp: number; x: number; y: number; tx: number; ty
 
 function Hub() {
   const { user, quests, completeQuest, equipped, newUnlocks, clearNewUnlocks, day, daySummary, dismissSummary, endDay, reset } = useGame();
+  const companionMessage = useGame((s) => s.companionMessage);
+  const setCompanionMessage = useGame((s) => s.setCompanionMessage);
+  const askHub = useServerFn(getHubMessage);
+  const [pipThinking, setPipThinking] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    setPipThinking(true);
+    const st = useGame.getState();
+    const weekday = (st.day - 1) % 7;
+    const fmtT = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    const call = askHub({
+      data: {
+        stats: st.user.stats,
+        quests: st.quests.filter((q) => q.status === "todo").map((q) => ({ title: q.title, path: q.path, time: q.scheduledAt, durationMin: q.durationMin })),
+        events: weekEvents.filter((e) => e.day === weekday).map((e) => ({ title: e.title, time: fmtT(e.startMin), durationMin: e.durationMin, day: WEEK_DAYS[weekday] ?? "" })),
+      },
+    }).then((r) => r.message ?? companion.message);
+    void withFallback(call, companion.message, 5000).then((m) => {
+      if (!alive) return;
+      setCompanionMessage(m);
+      setPipThinking(false);
+    });
+    return () => { alive = false; };
+  }, [day, askHub, setCompanionMessage]);
+
   const [clock, setClock] = useState<number | null>(null);
   const [ending, setEnding] = useState(false);
   const rafRef = useRef<number | null>(null);
@@ -175,7 +204,16 @@ function Hub() {
             <p className="flex items-center gap-1 font-display font-semibold text-learning">
               <Sparkles className="size-4" /> {companion.name}, your companion
             </p>
-            <p className="mt-1 text-foreground/90">{companion.message}</p>
+            {pipThinking ? (
+              <div className="mt-2 flex items-center gap-1.5" aria-label="Pip is thinking">
+                {[0, 1, 2].map((i) => (
+                  <motion.span key={i} className="size-2 rounded-full bg-learning"
+                    animate={{ y: [0, -5, 0], opacity: [0.4, 1, 0.4] }} transition={{ duration: 0.7, repeat: Infinity, delay: i * 0.15 }} />
+                ))}
+              </div>
+            ) : (
+              <motion.p key={companionMessage} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-1 text-foreground/90">{companionMessage}</motion.p>
+            )}
           </div>
         </motion.section>
 

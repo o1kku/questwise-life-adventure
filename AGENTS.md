@@ -33,3 +33,4 @@ use the editor.
 - All mock data lives in src/data/mock.ts and all app state in the zustand store src/store/game.ts — demo has no backend.
 - Path color classes come from the literal map in src/components/questline/pathStyles.ts so Tailwind sees them.
 - canvas-confetti is imported dynamically inside effects (browser-only).
+- AI companion text comes from server functions in src/lib/companion.functions.ts (Lovable AI Gateway, streamed); the UI waits at most 5 s via withFallback (src/lib/with-timeout.ts) and shows the hardcoded mock message otherwise. The gateway call itself is never aborted.

@@ -3,7 +3,10 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Sparkles, Wand2 } from "lucide-react";
 import { CAL_END_MIN, CAL_SLOT_MIN, CAL_START_MIN, PATHS, WEEK_DAYS, weekEvents } from "@/data/mock";
-import { useGame } from "@/store/game";
+import { planWeek, useGame } from "@/store/game";
+import { useServerFn } from "@tanstack/react-start";
+import { getPlanMessage } from "@/lib/companion.functions";
+import { withFallback } from "@/lib/with-timeout";
 import { pathStyles } from "@/components/questline/pathStyles";
 
 export const Route = createFileRoute("/calendar")({
@@ -26,16 +29,28 @@ const span = (dur: number) => Math.max(1, Math.round(dur / CAL_SLOT_MIN));
 const fmt = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
 function CalendarPage() {
-  const { weekQuests, planMessage, applyWeekPlan } = useGame();
+  const { weekQuests, planMessage, setWeekPlan, user } = useGame();
   const [thinking, setThinking] = useState(false);
+  const askPlan = useServerFn(getPlanMessage);
 
-  const plan = () => {
+  const plan = async () => {
     if (thinking) return;
     setThinking(true);
-    setTimeout(() => {
-      applyWeekPlan();
-      setThinking(false);
-    }, 1800);
+    const kept = weekQuests.filter((q) => !q.byAi);
+    const result = planWeek(user.stats, weekEvents, kept);
+    const block = (x: { title: string; day: number; startMin: number; durationMin: number }) =>
+      ({ title: x.title, day: WEEK_DAYS[x.day] ?? "", time: fmt(x.startMin), durationMin: x.durationMin });
+    const ai = askPlan({
+      data: {
+        stats: user.stats,
+        lowestStat: result.lowest,
+        addedQuests: result.quests.map((q) => ({ ...block(q), path: q.path })),
+        events: weekEvents.map(block),
+      },
+    }).then((r) => r.message ?? result.message);
+    const [message] = await Promise.all([withFallback(ai, result.message, 5000), new Promise((r) => setTimeout(r, 1200))]);
+    setWeekPlan(result.quests, message as string);
+    setThinking(false);
   };
 
   return (
@@ -45,7 +60,7 @@ function CalendarPage() {
           <h1 className="text-3xl font-bold">This week</h1>
           <p className="text-sm text-muted-foreground">Grey blocks are your fixed plans. Colored blocks are quests.</p>
         </div>
-        <motion.button onClick={plan} disabled={thinking} whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }}
+        <motion.button onClick={() => void plan()} disabled={thinking} whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }}
           className="flex items-center gap-2 rounded-full bg-learning px-5 py-3 font-display font-semibold text-foreground shadow-lg glow">
           <Wand2 className="size-4" /> {thinking ? "Planning…" : "Let AI plan my week"}
         </motion.button>

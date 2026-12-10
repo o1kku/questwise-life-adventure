@@ -3,6 +3,7 @@ import {
   CAL_END_MIN, CAL_SLOT_MIN, initialWeekQuests, PLAN_TEMPLATES, PREFERRED_TIMES, weekEvents,
   type CalEvent, type CalQuest,
   initialCompletedNodes, SKILL_NODES, type SkillNode,
+  companion,
   ITEMS, mockQuests, mockUser, NEW_DAY_SLOTS, PATHS, QUEST_POOL, SLOTS,
   type Item, type PathId, type Quest, type Slot, type StatId, type User,
 } from "@/data/mock";
@@ -106,7 +107,7 @@ export const planWeek = (stats: User["stats"], events: CalEvent[], existing: Cal
   });
   const count = placed.filter((q) => q.path === lowPath).length;
   const message = `Your ${lowest} is lowest (${stats[lowest]}), so I added ${count} ${PLAN_TEMPLATES[lowPath].plural}. I also slotted ${placed.length - count} more quests across your other paths into free gaps around lectures and work.`;
-  return { quests: placed, message, lowPath };
+  return { quests: placed, message, lowPath, lowest };
 };
 
 export type NodeStatus = "locked" | "unlocked" | "completed";
@@ -119,6 +120,7 @@ export const nodeStatus = (node: SkillNode, completed: string[], lifetimeXp: num
 };
 
 const initialState = () => ({
+  companionMessage: companion.message,
   completedNodes: initialCompletedNodes,
   weekQuests: initialWeekQuests,
   planMessage: null as string | null,
@@ -133,6 +135,9 @@ const initialState = () => ({
 });
 
 interface GameState {
+  companionMessage: string;
+  setCompanionMessage: (m: string) => void;
+  setWeekPlan: (quests: CalQuest[], message: string) => void;
   completedNodes: string[];
   /** Adds the node's quest to today; returns false if locked or already added. */
   startSkillQuest: (nodeId: string) => boolean;
@@ -183,6 +188,9 @@ export const useGame = create<GameState>((set, get) => ({
     set({ quests: [...st.quests, quest] });
     return true;
   },
+  setCompanionMessage: (m) => set({ companionMessage: m }),
+  setWeekPlan: (quests, message) =>
+    set({ weekQuests: [...get().weekQuests.filter((q) => !q.byAi), ...quests], planMessage: message }),
   applyWeekPlan: () => {
     const kept = get().weekQuests.filter((q) => !q.byAi);
     const plan = planWeek(get().user.stats, weekEvents, kept);
