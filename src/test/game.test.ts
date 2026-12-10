@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { useGame, xpToNext, unlockedFor, minStat } from "@/store/game";
+import { useGame, xpToNext, unlockedFor, minStat, generateQuests } from "@/store/game";
 import { mockUser, mockQuests } from "@/data/mock";
 
 describe("game rules", () => {
@@ -34,5 +34,24 @@ describe("game rules", () => {
   });
   it("room is based on the lowest stat", () => {
     expect(minStat({ INT: 80, VIT: 20, WIS: 50, NRG: 60 })).toBe(20);
+  });
+  it("day summary counts xp across level-ups, stat changes and unlocks; new day has 5 quests", () => {
+    const before = { user: useGame.getState().user, unlocked: useGame.getState().unlocked };
+    ["q1", "q2", "q3", "q4", "q5"].forEach((id) => useGame.getState().completeQuest(id));
+    useGame.getState().endDay(before);
+    const s = useGame.getState();
+    expect(s.daySummary?.xpGained).toBe(185);
+    expect(s.daySummary?.levelsGained).toBe(1);
+    expect(s.daySummary?.statChanges).toEqual({ INT: 9, VIT: 3, WIS: 3, NRG: 3 });
+    expect(s.day).toBe(2);
+    expect(s.quests).toHaveLength(5);
+    expect(new Set(generateQuests(2).map((q) => q.path)).size).toBe(4);
+    expect(new Set(generateQuests(2).map((q) => q.title)).size).toBe(5);
+  });
+  it("reset restores the initial state", () => {
+    useGame.getState().completeQuest("q1");
+    useGame.getState().reset();
+    expect(useGame.getState().user).toEqual(mockUser);
+    expect(useGame.getState().day).toBe(1);
   });
 });

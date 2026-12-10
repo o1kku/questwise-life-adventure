@@ -2,11 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Clock, Sparkles } from "lucide-react";
+import { Check, Clock, Play, RotateCcw, Sparkles, X } from "lucide-react";
 import { companion, PATHS, STAT_PATH, type StatId } from "@/data/mock";
 import { minStat, useGame, xpToNext } from "@/store/game";
 import { Inventory } from "@/components/questline/Inventory";
-import { ROOM_TIERS } from "@/data/mock";
+import { ROOM_TIERS, SIM_END_MIN, SIM_START_MIN, type User } from "@/data/mock";
 import { Avatar } from "@/components/questline/Avatar";
 import { LevelUpModal } from "@/components/questline/LevelUpModal";
 import { pathStyles } from "@/components/questline/pathStyles";
@@ -28,7 +28,12 @@ export const Route = createFileRoute("/")({
 interface Floater { id: string; xp: number; x: number; y: number; tx: number; ty: number }
 
 function Hub() {
-  const { user, quests, completeQuest, equipped, newUnlocks, clearNewUnlocks } = useGame();
+  const { user, quests, completeQuest, equipped, newUnlocks, clearNewUnlocks, day, daySummary, dismissSummary, endDay, reset } = useGame();
+  const [clock, setClock] = useState<number | null>(null);
+  const [ending, setEnding] = useState(false);
+  const rafRef = useRef<number | null>(null);
+  const snapshotRef = useRef<{ user: User; unlocked: string[] } | null>(null);
+  const floatersRef = useRef<Floater[]>([]);
   const balance = minStat(user.stats);
   const nextDecor = ROOM_TIERS.find((t) => balance < t.min);
 
@@ -44,15 +49,70 @@ function Hub() {
   const need = xpToNext(user.level);
   const done = quests.filter((q) => q.status === "done").length;
 
+  floatersRef.current = floaters;
+
   const onCheck = (id: string, xp: number, el: HTMLElement) => {
-    if (floaters.some((f) => f.id === id)) return;
+    if (floatersRef.current.some((f) => f.id === id)) return;
+    const u = useGame.getState().user;
     const from = el.getBoundingClientRect();
     const to = xpBarRef.current?.getBoundingClientRect();
-    setFloaters((f) => [...f, {
+    const f: Floater = {
       id, xp, x: from.left, y: from.top,
-      tx: to ? to.left + to.width * Math.min(1, user.xp / need) : from.left,
+      tx: to ? to.left + to.width * Math.min(1, u.xp / xpToNext(u.level)) : from.left,
       ty: to ? to.top - 10 : from.top - 80,
-    }]);
+    };
+    floatersRef.current = [...floatersRef.current, f];
+    setFloaters(floatersRef.current);
+  };
+
+  const toMin = (t: string) => {
+    const [h, m] = t.split(":").map(Number);
+    return (h ?? 0) * 60 + (m ?? 0);
+  };
+  const fmt = (min: number) =>
+    `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(Math.floor(min % 60)).padStart(2, "0")}`;
+
+  const simulate = () => {
+    if (clock !== null) return;
+    const st = useGame.getState();
+    snapshotRef.current = { user: st.user, unlocked: st.unlocked };
+    dismissSummary();
+    const startedAt = performance.now();
+    const DURATION = 8000;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startedAt) / DURATION);
+      const cur = SIM_START_MIN + (SIM_END_MIN - SIM_START_MIN) * t;
+      setClock(cur);
+      for (const q of useGame.getState().quests) {
+        if (q.status === "todo" && toMin(q.scheduledAt) <= cur) {
+          const el = document.querySelector<HTMLElement>(`[data-quest-id="${q.id}"]`);
+          if (el) onCheck(q.id, q.xp, el);
+        }
+      }
+      if (t < 1) rafRef.current = requestAnimationFrame(tick);
+      else setEnding(true);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+  };
+
+  useEffect(() => {
+    if (!ending || floaters.length > 0 || !snapshotRef.current) return;
+    endDay(snapshotRef.current);
+    snapshotRef.current = null;
+    setEnding(false);
+    setClock(null);
+  }, [ending, floaters.length, endDay]);
+
+  useEffect(() => () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); }, []);
+
+  const resetDemo = () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    floatersRef.current = [];
+    setFloaters([]);
+    setClock(null);
+    setEnding(false);
+    snapshotRef.current = null;
+    reset();
   };
 
   return (
@@ -119,10 +179,38 @@ function Hub() {
           </div>
         </motion.section>
 
+        <AnimatePresence>
+          {daySummary && (
+            <motion.section key={daySummary.day} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }}
+              aria-label="Day summary" className="relative rounded-3xl border border-xp/50 bg-xp/10 p-5">
+              <button onClick={dismissSummary} aria-label="Close day summary" className="absolute right-3 top-3 rounded-full p-1 text-muted-foreground hover:bg-muted">
+                <X className="size-4" />
+              </button>
+              <p className="font-display text-sm font-semibold uppercase tracking-widest text-xp">Day {daySummary.day} summary</p>
+              <p className="mt-1 font-display text-3xl font-bold">+{daySummary.xpGained} XP
+                {daySummary.levelsGained > 0 && <span className="ml-2 text-lg text-xp">· +{daySummary.levelsGained} level{daySummary.levelsGained > 1 ? "s" : ""}</span>}
+              </p>
+              <div className="mt-3 grid grid-cols-4 gap-2">
+                {(Object.keys(daySummary.statChanges) as StatId[]).map((st) => (
+                  <div key={st} className={`rounded-xl p-2 text-center ${pathStyles[STAT_PATH[st]].soft}`}>
+                    <p className={`text-xs font-bold ${pathStyles[STAT_PATH[st]].text}`}>{st}</p>
+                    <p className="font-display text-lg font-bold">+{daySummary.statChanges[st]}</p>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">
+                {daySummary.itemsUnlocked.length > 0
+                  ? <>Items unlocked: {daySummary.itemsUnlocked.map((i) => `${i.emoji} ${i.name}`).join(", ")}</>
+                  : "No new items today. Keep going!"}
+              </p>
+            </motion.section>
+          )}
+        </AnimatePresence>
+
         {/* Quests */}
         <section className="rounded-3xl border border-border bg-card p-5">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-2xl font-bold">Today's quests</h2>
+            <h2 className="text-2xl font-bold">Today's quests <span className="text-base font-semibold text-muted-foreground">· Day {day}</span></h2>
             <span className="rounded-full bg-muted px-3 py-1 text-sm font-bold">{done}/{quests.length}</span>
           </div>
           <ul className="space-y-3">
@@ -134,6 +222,7 @@ function Hub() {
                 <motion.li key={q.id} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.06 }}
                   className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border p-3 transition ${s.border} ${isDone ? "opacity-55" : s.soft}`}>
                   <button
+                    data-quest-id={q.id}
                     aria-label={isDone ? `${q.title} completed` : `Complete ${q.title}`}
                     disabled={isDone || pending}
                     onClick={(e) => onCheck(q.id, q.xp, e.currentTarget)}
@@ -172,6 +261,21 @@ function Hub() {
           </motion.div>
         ))}
       </AnimatePresence>
+      <div className="fixed bottom-5 right-5 z-30 flex items-center gap-2">
+        <button onClick={resetDemo}
+          className="flex items-center gap-1 rounded-full border border-border bg-card px-3 py-2 text-xs font-bold text-muted-foreground shadow-lg transition hover:text-foreground">
+          <RotateCcw className="size-3.5" /> Reset demo
+        </button>
+        <motion.button onClick={simulate} disabled={clock !== null}
+          whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
+          className="flex items-center gap-2 rounded-full bg-primary px-5 py-3 font-display text-lg font-semibold text-primary-foreground shadow-xl glow disabled:opacity-90">
+          {clock !== null ? (
+            <><Clock className="size-5" /><span className="tabular-nums" aria-label="Simulated time">{fmt(clock)}</span></>
+          ) : (
+            <>Simulate day <Play className="size-4 fill-current" /></>
+          )}
+        </motion.button>
+      </div>
       <LevelUpModal />
     </div>
   );

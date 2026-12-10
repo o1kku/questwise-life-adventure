@@ -87,3 +87,32 @@ export const ROOM_TIERS = [
   { min: 60, id: "window", label: "Sunny window" },
   { min: 75, id: "stars", label: "Fairy lights" },
 ] as const;
+
+/** Quest ideas used to generate each new day's quests. */
+export const QUEST_POOL: Record<PathId, { title: string; durationMin: number }[]> = {
+  learning: [
+    { title: "Python exercise: dictionaries", durationMin: 25 },
+    { title: "Watch a 20 min talk on system design", durationMin: 20 },
+    { title: "Update your CV with a new skill", durationMin: 30 },
+    { title: "Flashcards: 30 new words", durationMin: 15 },
+  ],
+  body: [
+    { title: "20 min bodyweight workout", durationMin: 20 },
+    { title: "Evening jog around the block", durationMin: 25 },
+    { title: "Mobility & stretching flow", durationMin: 15 },
+  ],
+  mind: [
+    { title: "Guided breathing session", durationMin: 10 },
+    { title: "Journal three wins from today", durationMin: 10 },
+    { title: "Screen-free tea break", durationMin: 15 },
+  ],
+  nutrition: [
+    { title: "Drink 2L of water", durationMin: 5 },
+    { title: "Cook a veggie-rich dinner", durationMin: 35 },
+    { title: "Fruit instead of a sugary snack", durationMin: 5 },
+  ],
+};
+
+export const NEW_DAY_SLOTS = ["08:30", "10:00", "12:30", "15:00", "18:30"];
+export const SIM_START_MIN = 8 * 60;
+export const SIM_END_MIN = 22 * 60;

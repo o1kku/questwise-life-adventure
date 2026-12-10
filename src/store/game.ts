@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import {
-  ITEMS, mockQuests, mockUser, PATHS, SLOTS,
-  type Item, type Quest, type Slot, type User,
+  ITEMS, mockQuests, mockUser, NEW_DAY_SLOTS, PATHS, QUEST_POOL, SLOTS,
+  type Item, type PathId, type Quest, type Slot, type StatId, type User,
 } from "@/data/mock";
 
 export const xpToNext = (level: number) => Math.round(100 * Math.pow(level, 1.5));
@@ -22,7 +22,73 @@ const initialEquip = (unlocked: string[]) => {
 
 const startUnlocked = unlockedFor(mockUser.stats);
 
+export interface DaySummary {
+  day: number;
+  xpGained: number;
+  levelsGained: number;
+  statChanges: Record<StatId, number>;
+  itemsUnlocked: Item[];
+}
+
+/** Build the next day's 5 quests, rotating through every path. */
+export const generateQuests = (day: number): Quest[] => {
+  const order: PathId[] = ["learning", "body", "mind", "nutrition", "learning"];
+  const seen: Partial<Record<PathId, number>> = {};
+  return order.map((path, i) => {
+    const pool = QUEST_POOL[path];
+    const n = seen[path] ?? 0;
+    seen[path] = n + 1;
+    const pick = pool[(day + n) % pool.length] ?? pool[0]!;
+    return {
+      id: `d${day}-q${i}`,
+      title: pick.title,
+      path,
+      durationMin: pick.durationMin,
+      xp: 20 + pick.durationMin,
+      statGain: Math.max(2, Math.round(pick.durationMin / 7)),
+      scheduledAt: NEW_DAY_SLOTS[i] ?? "12:00",
+      status: "todo",
+    };
+  });
+};
+
+const totalXp = (u: User) => {
+  let t = u.xp;
+  for (let l = 1; l < u.level; l++) t += xpToNext(l);
+  return t;
+};
+
+export const summarize = (day: number, before: { user: User; unlocked: string[] }, after: { user: User; unlocked: string[] }): DaySummary => ({
+  day,
+  xpGained: totalXp(after.user) - totalXp(before.user),
+  levelsGained: after.user.level - before.user.level,
+  statChanges: {
+    INT: after.user.stats.INT - before.user.stats.INT,
+    VIT: after.user.stats.VIT - before.user.stats.VIT,
+    WIS: after.user.stats.WIS - before.user.stats.WIS,
+    NRG: after.user.stats.NRG - before.user.stats.NRG,
+  },
+  itemsUnlocked: ITEMS.filter((i) => after.unlocked.includes(i.id) && !before.unlocked.includes(i.id)),
+});
+
+const initialState = () => ({
+  user: mockUser,
+  quests: mockQuests,
+  levelUpTo: null,
+  unlocked: startUnlocked,
+  equipped: initialEquip(startUnlocked),
+  newUnlocks: [] as Item[],
+  day: 1,
+  daySummary: null as DaySummary | null,
+});
+
 interface GameState {
+  day: number;
+  daySummary: DaySummary | null;
+  /** Finish the day: summarize vs. the snapshot and load tomorrow's quests. */
+  endDay: (before: { user: User; unlocked: string[] }) => void;
+  dismissSummary: () => void;
+  reset: () => void;
   user: User;
   quests: Quest[];
   levelUpTo: number | null;
@@ -36,12 +102,13 @@ interface GameState {
 }
 
 export const useGame = create<GameState>((set, get) => ({
-  user: mockUser,
-  quests: mockQuests,
-  levelUpTo: null,
-  unlocked: startUnlocked,
-  equipped: initialEquip(startUnlocked),
-  newUnlocks: [],
+  ...initialState(),
+  endDay: (before) => {
+    const { day, user, unlocked } = get();
+    set({ daySummary: summarize(day, before, { user, unlocked }), day: day + 1, quests: generateQuests(day + 1) });
+  },
+  dismissSummary: () => set({ daySummary: null }),
+  reset: () => set(initialState()),
   completeQuest: (id) => {
     const quest = get().quests.find((q) => q.id === id);
     if (!quest || quest.status === "done") return;
