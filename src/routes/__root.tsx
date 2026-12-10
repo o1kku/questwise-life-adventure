@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/sonner";
 import { AppSidebar } from "@/components/questline/AppSidebar";
 
 function NotFoundComponent() {
@@ -145,6 +146,7 @@ function RootComponent() {
           </div>
         </div>
       </SidebarProvider>
+      <Toaster position="top-center" theme="dark" />
     </QueryClientProvider>
   );
 }

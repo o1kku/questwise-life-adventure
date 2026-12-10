@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Clock, Sparkles } from "lucide-react";
 import { companion, PATHS, STAT_PATH, type StatId } from "@/data/mock";
-import { useGame, xpToNext } from "@/store/game";
+import { minStat, useGame, xpToNext } from "@/store/game";
+import { Inventory } from "@/components/questline/Inventory";
+import { ROOM_TIERS } from "@/data/mock";
 import { Avatar } from "@/components/questline/Avatar";
 import { LevelUpModal } from "@/components/questline/LevelUpModal";
 import { pathStyles } from "@/components/questline/pathStyles";
@@ -25,7 +28,17 @@ export const Route = createFileRoute("/")({
 interface Floater { id: string; xp: number; x: number; y: number; tx: number; ty: number }
 
 function Hub() {
-  const { user, quests, completeQuest } = useGame();
+  const { user, quests, completeQuest, equipped, newUnlocks, clearNewUnlocks } = useGame();
+  const balance = minStat(user.stats);
+  const nextDecor = ROOM_TIERS.find((t) => balance < t.min);
+
+  useEffect(() => {
+    if (newUnlocks.length === 0) return;
+    newUnlocks.forEach((item) =>
+      toast(`New item unlocked! ${item.emoji}`, { description: `${item.name} equipped (${item.slot})` }),
+    );
+    clearNewUnlocks();
+  }, [newUnlocks, clearNewUnlocks]);
   const xpBarRef = useRef<HTMLDivElement>(null);
   const [floaters, setFloaters] = useState<Floater[]>([]);
   const need = xpToNext(user.level);
@@ -50,7 +63,13 @@ function Hub() {
           <h1 className="text-3xl font-bold">{user.name}</h1>
           <p className="text-sm text-muted-foreground">{user.title}</p>
         </div>
-        <Avatar level={user.level} />
+        <div className="mt-4">
+          <Avatar level={user.level} equipped={equipped} balance={balance} />
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            Room brightness follows your lowest stat ({balance}).
+            {nextDecor ? ` Raise it to ${nextDecor.min} for a ${nextDecor.label.toLowerCase()}.` : " Fully decorated!"}
+          </p>
+        </div>
         <div className="mt-2">
           <div className="mb-1 flex justify-between text-sm font-bold">
             <span className="text-xp">XP</span>
@@ -81,6 +100,7 @@ function Hub() {
             );
           })}
         </div>
+        <Inventory />
       </section>
 
       <div className="flex flex-col gap-6">

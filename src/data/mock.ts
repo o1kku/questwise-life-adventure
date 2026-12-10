@@ -55,3 +55,35 @@ export const companion = {
   message:
     "You have a 40 min gap at 14:00. I added a 25 min Python exercise and a 10 min walk. Small steps, big levels!",
 };
+
+export type Slot = "head" | "body" | "hand" | "aura" | "background";
+
+export interface Item {
+  id: string;
+  name: string;
+  slot: Slot;
+  stat: StatId;
+  threshold: number;
+  emoji: string;
+}
+
+export const SLOTS: Slot[] = ["head", "body", "hand", "aura", "background"];
+
+export const ITEMS: Item[] = [
+  { id: "laptop", name: "Coder's Laptop", slot: "hand", stat: "INT", threshold: 30, emoji: "💻" },
+  { id: "glasses", name: "Scholar Glasses", slot: "head", stat: "INT", threshold: 65, emoji: "👓" },
+  { id: "hoodie", name: "Hacker Hoodie", slot: "body", stat: "INT", threshold: 75, emoji: "🧥" },
+  { id: "sneakers", name: "Swift Sneakers", slot: "body", stat: "VIT", threshold: 40, emoji: "👟" },
+  { id: "headband", name: "Sweat Headband", slot: "head", stat: "VIT", threshold: 48, emoji: "🎽" },
+  { id: "aura", name: "Calm Teal Aura", slot: "aura", stat: "WIS", threshold: 55, emoji: "✨" },
+  { id: "leaf", name: "Green Leaf Badge", slot: "background", stat: "NRG", threshold: 40, emoji: "🍃" },
+];
+
+/** Room decor appears as the lowest stat climbs. */
+export const ROOM_TIERS = [
+  { min: 30, id: "plant", label: "Potted plant" },
+  { min: 40, id: "poster", label: "Quest poster" },
+  { min: 50, id: "lamp", label: "Warm lamp" },
+  { min: 60, id: "window", label: "Sunny window" },
+  { min: 75, id: "stars", label: "Fairy lights" },
+] as const;
